@@ -75,7 +75,7 @@ async function main(argv) {
       await runUnauthCatalog();
       return undefined;
     }
-    log('No API key set. Starting browser sign in.');
+    log('No API key set. Ready; browser sign in will open on your first tool call.');
   }
   await runProxy({ url, auth: { type: 'oauth' }, signInFirst });
   return undefined;

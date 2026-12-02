@@ -90,7 +90,14 @@ Any other MCP client that can start a stdio server works the same way: run `npx 
 
 ## Sign in without an API key
 
-If you start the server without a key, it opens a browser sign-in against the hosted service and remembers the session, so later runs start without asking. If the process cannot open a browser, it still answers initialize and tools/list, and tools/call returns an error until you set SPATIAL_API_KEY or sign in. The session (including the refresh token) is saved in `~/.config/spatial-compiler/mcp-oauth.json` (or under `$XDG_CONFIG_HOME`) with file mode 0600.
+If you start the server without a key, it answers `initialize` and `tools/list` right away so your MCP client connects without timing out. On the first tool call, it opens a browser sign-in against the hosted service and saves the session (including the refresh token) in `~/.config/spatial-compiler/mcp-oauth.json` (or under `$XDG_CONFIG_HOME`) with file mode 0600, so later runs start without asking. If the process cannot open a browser, it still answers `initialize` and `tools/list`, and `tools/call` returns an error until you set `SPATIAL_API_KEY` or sign in.
+
+## Local file upload and artifact download
+
+When using this local connector:
+
+- Pass `local_path` to `add_input` (for example `{ "local_path": "./model.glb" }`) and the connector reads, hashes (`sha256`), registers, and uploads the file automatically in one tool call.
+- Pass `save_dir` to `submit` or `get_job` (for example `{ "job_id": "...", "save_dir": "./out" }`) and the connector downloads every artifact from a succeeded job straight into that folder.
 
 If your client cannot open a browser, sign in once from a terminal:
 

@@ -1,10 +1,14 @@
 #!/usr/bin/env node
-// Offline check of the OAuth path: a local mock MCP host plus authorization
-// server. A fake "browser" follows the authorize redirect, the connector
-// exchanges the code, saves tokens, and later refreshes after a 401.
+// Offline check of the OAuth path + local file upload/download helpers:
+// 1. initialize and tools/list answer immediately without blocking on browser sign-in
+// 2. first tools/call opens the browser, exchanges the code, saves tokens (0600), and establishes session
+// 3. 401 refreshes tokens and keeps the session id; revoked refresh falls back to browser sign-in
+// 4. add_input(local_path) hashes locally, registers, and PUTs exact bytes to upload_url
+// 5. get_job(save_dir) strips save_dir, downloads artifacts to disk, and blocks path traversal
 //   node scripts/oauth-mock.mjs
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync, writeFileSync, chmodSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -19,15 +23,36 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 
-const state = { codes: new Map(), access: new Set(), refresh: new Set(), n: 0, refreshes: 0, registrations: 0 };
+const state = {
+  codes: new Map(),
+  access: new Set(),
+  refresh: new Set(),
+  n: 0,
+  authorizations: 0,
+  refreshes: 0,
+  registrations: 0,
+  uploadedBytes: null,
+  uploadedContentType: null,
+  lastAddInputArgs: null,
+  lastGetJobArgs: null,
+};
 let base;
 const json = (res, status, body, headers = {}) =>
   res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
-const readBody = (req) => new Promise((r) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => r(b)); });
+const readBodyBuf = (req) =>
+  new Promise((r) => {
+    const chunks = [];
+    req.on('data', (d) => chunks.push(d));
+    req.on('end', () => r(Buffer.concat(chunks)));
+  });
+
+const artifactBytes = Buffer.from('FAKE_GLB_ARTIFACT_PAYLOAD');
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, base);
-  const body = await readBody(req);
+  const rawBuf = await readBodyBuf(req);
+  const body = rawBuf.toString('utf8');
+
   if (url.pathname === '/.well-known/oauth-protected-resource') {
     return json(res, 200, { resource: base, authorization_servers: [base], scopes_supported: ['compile', 'read'] });
   }
@@ -48,6 +73,7 @@ const server = createServer(async (req, res) => {
     return json(res, 201, { ...JSON.parse(body), client_id: `client_${state.registrations}` });
   }
   if (url.pathname === '/authorize') {
+    state.authorizations++;
     const q = url.searchParams;
     const ok = q.get('code_challenge_method') === 'S256' && q.get('resource') === base && q.get('scope') === 'compile read';
     const code = `code_${++state.n}`;
@@ -76,6 +102,14 @@ const server = createServer(async (req, res) => {
     }
     return json(res, 400, { error: 'invalid_grant' });
   }
+  if (url.pathname === '/upload/in_1' && req.method === 'PUT') {
+    state.uploadedBytes = rawBuf;
+    state.uploadedContentType = req.headers['content-type'];
+    return res.writeHead(200).end('ok');
+  }
+  if (url.pathname === '/dl/job_1/mesh.glb' && url.searchParams.get('tok') === 'abc') {
+    return res.writeHead(200, { 'content-type': 'model/gltf-binary' }).end(artifactBytes);
+  }
   if (url.pathname === '/') {
     if (req.method === 'GET') return res.writeHead(405).end();
     if (req.method === 'DELETE') return res.writeHead(200).end();
@@ -88,11 +122,73 @@ const server = createServer(async (req, res) => {
     const msg = JSON.parse(body);
     if (!('id' in msg)) return res.writeHead(202).end();
     if (msg.method === 'initialize') {
-      return json(res, 200, { jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'mock', version: '0' } } }, { 'mcp-session-id': 'sess_1' });
+      return json(
+        res,
+        200,
+        { jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'mock', version: '0' } } },
+        { 'mcp-session-id': 'sess_1' },
+      );
     }
     if (msg.method === 'tools/list') {
       const sid = req.headers['mcp-session-id'];
-      return json(res, 200, { jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'estimate', inputSchema: { type: 'object' } }], sid } });
+      return json(res, 200, {
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          tools: [
+            { name: 'add_input', description: 'Register an input', inputSchema: { type: 'object', properties: { filename: { type: 'string' } }, required: ['filename'] } },
+            { name: 'estimate', description: 'Estimate', inputSchema: { type: 'object', properties: {} } },
+            { name: 'get_job', description: 'Get job', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } } } },
+          ],
+          sid,
+        },
+      });
+    }
+    if (msg.method === 'tools/call') {
+      const sid = req.headers['mcp-session-id'];
+      const name = msg.params?.name;
+      const args = msg.params?.arguments || {};
+      if (name === 'discover') {
+        const payload = { modules: ['pyrofx', 'meshfx', 'geofx'], sid };
+        return json(res, 200, {
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload },
+        });
+      }
+      if (name === 'add_input') {
+        state.lastAddInputArgs = args;
+        const payload = {
+          input_id: 'in_1',
+          status: 'pending_upload',
+          upload_url: `${base}/upload/in_1`,
+          filename: args.filename,
+          bytes: args.bytes,
+          sha256: args.sha256,
+        };
+        return json(res, 200, {
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload },
+        });
+      }
+      if (name === 'get_job') {
+        state.lastGetJobArgs = args;
+        const payload = {
+          job_id: 'job_1',
+          state: 'succeeded',
+          download: { base: `${base}/dl/job_1/`, token: 'tok=abc' },
+          files: [
+            { path: 'mesh.glb', bytes: artifactBytes.byteLength },
+            { path: '../escape.txt', bytes: 5 },
+          ],
+        };
+        return json(res, 200, {
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload },
+        });
+      }
     }
     return json(res, 200, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'nope' } });
   }
@@ -129,31 +225,74 @@ const rpc = (method, params = {}) =>
   new Promise((res, rej) => {
     const n = ++id;
     const t = setTimeout(() => rej(new Error(`timeout: ${method}`)), 15000);
-    waiting.set(n, (m) => { clearTimeout(t); res(m); });
+    waiting.set(n, (m) => {
+      clearTimeout(t);
+      res(m);
+    });
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n');
   });
 
 try {
+  // 1. initialize + tools/list answer immediately without blocking on browser sign-in
+  const t0 = Date.now();
   const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
-  check('first run signs in and initializes', init.result?.serverInfo?.name === 'mock', JSON.stringify(init.error || ''));
+  const initMs = Date.now() - t0;
+  check('initialize succeeds immediately without OAuth block', !init.error && init.result?.serverInfo?.name === 'spatial-compiler' && initMs < 2000, `${initMs}ms`);
+  check('browser sign-in not started on initialize', state.authorizations === 0, `auths=${state.authorizations}`);
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+
+  const preList = await rpc('tools/list');
+  const preTools = preList.result?.tools || [];
+  const preAddInput = preTools.find((t) => t.name === 'add_input');
+  const preGetJob = preTools.find((t) => t.name === 'get_job');
+  check('tools/list succeeds immediately before sign-in', preTools.length === 6 && state.authorizations === 0, `tools=${preTools.length}`);
+  check('local catalog advertises local_path and save_dir', Boolean(preAddInput?.inputSchema?.properties?.local_path) && Boolean(preGetJob?.inputSchema?.properties?.save_dir));
+
+  // 2. First tools/call triggers browser sign-in lazily and establishes remote session
+  const disc = await rpc('tools/call', { name: 'discover', arguments: {} });
+  const discBody = JSON.parse(disc.result?.content?.[0]?.text || '{}');
+  check('first tools/call triggers OAuth and succeeds', state.authorizations === 1 && discBody.sid === 'sess_1', JSON.stringify(disc.error || discBody));
+
   const file = join(work, 'spatial-compiler', 'mcp-oauth.json');
   const mode = statSync(file).mode & 0o777;
   check('token file mode 0600', mode === 0o600, mode.toString(8));
   const saved = JSON.parse(readFileSync(file, 'utf8')).servers[base];
   check('refresh token saved', Boolean(saved?.tokens?.refresh_token));
 
-  state.access.clear(); // expire the access token server side
+  // 3. 401 triggers refresh + keeps session id + augments remote tools/list
+  state.access.clear();
   const list = await rpc('tools/list');
-  check('401 triggers refresh and retry', list.result?.tools?.[0]?.name === 'estimate' && state.refreshes === 1, `refreshes=${state.refreshes}`);
+  const postTools = list.result?.tools || [];
+  check('401 triggers refresh and retry', postTools.some((t) => t.name === 'estimate') && state.refreshes === 1, `refreshes=${state.refreshes}`);
   check('session id kept across refresh', list.result?.sid === 'sess_1', String(list.result?.sid));
+  check('remote tools/list augmented with local_path and save_dir', Boolean(postTools.find((t) => t.name === 'add_input')?.inputSchema?.properties?.local_path) && Boolean(postTools.find((t) => t.name === 'get_job')?.inputSchema?.properties?.save_dir));
   check('one client registration', state.registrations === 1, String(state.registrations));
 
-  state.access.clear(); // revoke everything: refresh fails, so the browser sign in runs again
+  // 4. Revoked refresh falls back to browser sign-in
+  state.access.clear();
   state.refresh.clear();
   const again = await rpc('tools/list');
-  check('revoked refresh falls back to browser sign in', again.result?.tools?.[0]?.name === 'estimate', JSON.stringify(again.error || ''));
+  check('revoked refresh falls back to browser sign in', again.result?.tools?.some((t) => t.name === 'estimate'), JSON.stringify(again.error || ''));
   check('redirect port and client reused', state.registrations === 1, `registrations=${state.registrations}`);
+
+  // 5. add_input(local_path) hashes locally and PUTs exact bytes to upload_url
+  const localMesh = join(work, 'crate.glb');
+  const meshBytes = Buffer.from('glTF_MOCK_MESH_DATA_12345');
+  writeFileSync(localMesh, meshBytes);
+  const expectedHash = createHash('sha256').update(meshBytes).digest('hex');
+  const added = await rpc('tools/call', { name: 'add_input', arguments: { local_path: localMesh } });
+  const addedBody = JSON.parse(added.result?.content?.[0]?.text || '{}');
+  check('add_input(local_path) sends filename/bytes/sha256 without local_path', state.lastAddInputArgs?.filename === 'crate.glb' && state.lastAddInputArgs?.bytes === meshBytes.byteLength && state.lastAddInputArgs?.sha256 === expectedHash && !('local_path' in state.lastAddInputArgs));
+  check('add_input(local_path) PUTs exact bytes and returns ready', state.uploadedBytes?.equals(meshBytes) && state.uploadedContentType === 'model/gltf-binary' && addedBody.status === 'ready' && addedBody.uploaded === true, JSON.stringify(addedBody));
+
+  // 6. get_job(save_dir) strips save_dir, downloads artifacts, and blocks traversal
+  const outDir = join(work, 'out-artifacts');
+  const jobRes = await rpc('tools/call', { name: 'get_job', arguments: { job_id: 'job_1', save_dir: outDir } });
+  const jobBody = JSON.parse(jobRes.result?.content?.[0]?.text || '{}');
+  const downloadedPath = join(outDir, 'mesh.glb');
+  check('get_job(save_dir) strips save_dir before remote', state.lastGetJobArgs?.job_id === 'job_1' && !('save_dir' in state.lastGetJobArgs));
+  check('get_job(save_dir) downloads artifact bytes to disk', existsSync(downloadedPath) && readFileSync(downloadedPath).equals(artifactBytes) && jobBody.saved_files?.length === 1);
+  check('get_job(save_dir) blocks path traversal', !existsSync(join(work, 'escape.txt')) && jobBody.download_errors?.some((e) => e.path === '../escape.txt'));
 } catch (err) {
   check('oauth mock session', false, err.message);
   console.log(stderr);

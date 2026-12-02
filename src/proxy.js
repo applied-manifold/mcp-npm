@@ -1,7 +1,15 @@
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { KEY_URL, USER_AGENT, log } from './config.js';
+import { LAZY_OAUTH_INSTRUCTIONS, TOOLS } from './catalog.js';
+import { KEY_URL, USER_AGENT, VERSION, log } from './config.js';
+import {
+  augmentTools,
+  completeLocalUpload,
+  downloadJobArtifacts,
+  prepareLocalAddInput,
+  toolErrorResult,
+} from './local-files.js';
 import { FileOAuthProvider, signIn } from './oauth.js';
 
 const isRequest = (m) => m && typeof m === 'object' && 'method' in m && 'id' in m;
@@ -34,7 +42,15 @@ function isAuthError(err) {
 
 /**
  * Bridge a local stdio MCP stream to the hosted Streamable HTTP MCP server.
- * Every JSON-RPC message is forwarded unchanged in both directions.
+ *
+ * When `signInFirst` is true (interactive OAuth with no saved tokens yet),
+ * `initialize` and `tools/list` are answered locally right away so MCP clients
+ * never time out waiting for a browser login. The first tool call triggers the
+ * browser sign-in, initializes the remote session transparently, and runs.
+ *
+ * Also adds local-connector helpers:
+ * - `add_input` with `local_path`: hashes and uploads the file automatically.
+ * - `submit` / `get_job` with `save_dir`: downloads succeeded artifacts to disk.
  *
  * auth: { type: 'key', key } or { type: 'oauth' }
  */
@@ -46,7 +62,16 @@ export async function runProxy({ url, auth, signInFirst = false }) {
   let remote;
   let protocolVersion;
   const initIds = new Set();
+  const pendingIntercepts = new Map();
+  let pendingInternalInit = null;
   let closing = false;
+
+  let needsAuth = Boolean(signInFirst && auth.type === 'oauth');
+  let savedInitParams = {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'spatial-compiler-mcp', version: VERSION },
+  };
 
   const makeRemote = (sessionId) => {
     const headers = { 'User-Agent': USER_AGENT };
@@ -58,6 +83,21 @@ export async function runProxy({ url, auth, signInFirst = false }) {
     });
     if (protocolVersion) transport.setProtocolVersion(protocolVersion);
     transport.onmessage = (message) => {
+      if (pendingInternalInit && 'id' in message && message.id === pendingInternalInit.id && !('method' in message)) {
+        const { resolve, reject } = pendingInternalInit;
+        pendingInternalInit = null;
+        if (message.error) {
+          reject(new Error(message.error.message || 'Remote initialize failed'));
+          return;
+        }
+        if (message.result?.protocolVersion) {
+          protocolVersion = message.result.protocolVersion;
+          transport.setProtocolVersion(protocolVersion);
+        }
+        resolve(message.result);
+        return;
+      }
+
       if ('id' in message && initIds.has(message.id) && !('method' in message)) {
         initIds.delete(message.id);
         if (message.result?.protocolVersion) {
@@ -65,6 +105,35 @@ export async function runProxy({ url, auth, signInFirst = false }) {
           transport.setProtocolVersion(protocolVersion);
         }
       }
+
+      if ('id' in message && pendingIntercepts.has(message.id) && !('method' in message)) {
+        const entry = pendingIntercepts.get(message.id);
+        pendingIntercepts.delete(message.id);
+        (async () => {
+          let outbound = message;
+          if (entry.kind === 'tools/list' && message.result && Array.isArray(message.result.tools)) {
+            outbound = { ...message, result: { ...message.result, tools: augmentTools(message.result.tools) } };
+          } else if (entry.kind === 'add_input' && message.result) {
+            const nextResult = await completeLocalUpload(message.result, entry.prepared);
+            outbound = { ...message, result: nextResult };
+          } else if (entry.kind === 'save_dir' && message.result) {
+            const nextResult = await downloadJobArtifacts(message.result, entry.saveDir);
+            outbound = { ...message, result: nextResult };
+          }
+          await local.send(outbound);
+        })().catch((err) => {
+          log(`response post-processing failed: ${err.message}`);
+          local
+            .send({
+              jsonrpc: '2.0',
+              id: message.id,
+              result: toolErrorResult(`Spatial Compiler connector error: ${err.message}`),
+            })
+            .catch(() => {});
+        });
+        return;
+      }
+
       local.send(message).catch((err) => log(`stdout write failed: ${err.message}`));
     };
     transport.onerror = (err) => {
@@ -83,6 +152,52 @@ export async function runProxy({ url, auth, signInFirst = false }) {
       });
     }
     return signingIn;
+  };
+
+  let authReadyPromise;
+  const ensureRemoteReady = () => {
+    if (!needsAuth) return Promise.resolve();
+    if (!authReadyPromise) {
+      authReadyPromise = (async () => {
+        await reauthorize();
+        if (remote) {
+          remote.onerror = undefined;
+          await remote.close().catch(() => {});
+        }
+        remote = makeRemote();
+        await remote.start();
+        const internalId = `__scmcp_init_${Date.now()}`;
+        await new Promise((resolveInit, rejectInit) => {
+          const timer = setTimeout(() => {
+            pendingInternalInit = null;
+            rejectInit(new Error('Timed out initializing hosted MCP session after sign in'));
+          }, 15000);
+          pendingInternalInit = {
+            id: internalId,
+            resolve: (v) => {
+              clearTimeout(timer);
+              resolveInit(v);
+            },
+            reject: (e) => {
+              clearTimeout(timer);
+              rejectInit(e);
+            },
+          };
+          remote
+            .send({ jsonrpc: '2.0', id: internalId, method: 'initialize', params: savedInitParams })
+            .catch((err) => {
+              clearTimeout(timer);
+              pendingInternalInit = null;
+              rejectInit(err);
+            });
+        });
+        await remote.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+        needsAuth = false;
+      })().finally(() => {
+        authReadyPromise = undefined;
+      });
+    }
+    return authReadyPromise;
   };
 
   // Messages after `initialize` wait for it so they carry the session id.
@@ -105,15 +220,95 @@ export async function runProxy({ url, auth, signInFirst = false }) {
   };
 
   const handle = async (message) => {
-    if (signingIn) await signingIn.catch(() => {});
-    if (isRequest(message) && message.method === 'initialize') {
-      initIds.add(message.id);
-      const run = gate.then(() => forward(message));
+    if (needsAuth) {
+      if (isRequest(message) && message.method === 'initialize') {
+        if (message.params && typeof message.params === 'object') savedInitParams = message.params;
+        await local.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: message.params?.protocolVersion || '2025-06-18',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'spatial-compiler', title: 'Spatial Compiler', version: VERSION },
+            instructions: LAZY_OAUTH_INSTRUCTIONS,
+          },
+        });
+        return;
+      }
+      if (message?.method === 'notifications/initialized') {
+        return;
+      }
+      if (isRequest(message) && message.method === 'tools/list') {
+        await local.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { tools: augmentTools(TOOLS) },
+        });
+        return;
+      }
+      if (isRequest(message) && message.method === 'ping') {
+        await local.send({ jsonrpc: '2.0', id: message.id, result: {} });
+        return;
+      }
+      await ensureRemoteReady();
+    } else if (signingIn) {
+      await signingIn.catch(() => {});
+    }
+
+    let outbound = message;
+    if (isRequest(message) && message.method === 'tools/list') {
+      pendingIntercepts.set(message.id, { kind: 'tools/list' });
+    } else if (isRequest(message) && message.method === 'tools/call') {
+      const toolName = message.params?.name;
+      const rawArgs = message.params?.arguments;
+      if (toolName === 'add_input' && rawArgs && typeof rawArgs === 'object' && rawArgs.local_path) {
+        let preparedResult;
+        try {
+          preparedResult = await prepareLocalAddInput(rawArgs);
+        } catch (err) {
+          await local.send({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: toolErrorResult(err.message),
+          });
+          return;
+        }
+        outbound = {
+          ...message,
+          params: { ...message.params, arguments: preparedResult.args },
+        };
+        pendingIntercepts.set(message.id, { kind: 'add_input', prepared: preparedResult.prepared });
+      } else if (
+        (toolName === 'get_job' || toolName === 'submit') &&
+        rawArgs &&
+        typeof rawArgs === 'object' &&
+        typeof rawArgs.save_dir === 'string' &&
+        rawArgs.save_dir.trim()
+      ) {
+        const saveDir = rawArgs.save_dir.trim();
+        const nextArgs = { ...rawArgs };
+        delete nextArgs.save_dir;
+        outbound = {
+          ...message,
+          params: { ...message.params, arguments: nextArgs },
+        };
+        pendingIntercepts.set(message.id, { kind: 'save_dir', saveDir });
+      }
+    }
+
+    if (isRequest(outbound) && outbound.method === 'initialize') {
+      initIds.add(outbound.id);
+      const run = gate.then(() => forward(outbound));
       gate = run.catch(() => {});
       return run;
     }
     await gate;
-    return forward(message);
+    try {
+      return await forward(outbound);
+    } catch (err) {
+      if (isRequest(outbound)) pendingIntercepts.delete(outbound.id);
+      throw err;
+    }
   };
 
   local.onmessage = (message) => {
@@ -121,8 +316,16 @@ export async function runProxy({ url, auth, signInFirst = false }) {
       const text = describe(err, auth.type === 'key');
       log(`request failed: ${text}`);
       if (isRequest(message)) {
+        const suffix =
+          needsAuth && auth.type === 'oauth'
+            ? ` Sign in at ${KEY_URL}, set SPATIAL_API_KEY, or run \`npx -y @applied-manifold/spatial-compiler login\` in a terminal.`
+            : '';
         local
-          .send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: `Spatial Compiler MCP: ${text}` } })
+          .send({
+            jsonrpc: '2.0',
+            id: message.id,
+            error: { code: -32000, message: `Spatial Compiler MCP: ${text}${suffix}` },
+          })
           .catch(() => {});
       }
     });
@@ -147,14 +350,9 @@ export async function runProxy({ url, auth, signInFirst = false }) {
   process.on('SIGINT', () => shutdown(0));
   process.on('SIGTERM', () => shutdown(0));
 
-  remote = makeRemote();
-  await remote.start();
-  if (signInFirst) {
-    // Accept stdio right away so the client sees a live process; messages wait for the sign in.
-    reauthorize().catch((err) => {
-      log(`Sign in failed: ${err.message}`);
-      process.exit(1);
-    });
+  if (!needsAuth) {
+    remote = makeRemote();
+    await remote.start();
   }
   await local.start();
 }
