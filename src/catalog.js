@@ -2,6 +2,8 @@
  * aligned with the hosted Spatial Compiler MCP: what each tool does and
  * returns, nothing about how a model should behave. */
 
+import { LOCAL_PATH_SCHEMA, SAVE_DIR_SCHEMA } from './local-files.js';
+
 const MODULES = ['pyrofx', 'pyro', 'meshfx', 'geofx'];
 const QUALITIES = ['draft', 'final'];
 const SHADOW_SECTORS = [0, 8, 16, 32];
@@ -132,6 +134,7 @@ const submitProperties = {
   },
   accept_quote: { type: 'string', description: 'Quote id (q_...). Required for every batch and sweep, including at the usual price.' },
   max_price_usd: { type: 'number', minimum: 0, description: 'Maximum price in US dollars. Every batch and sweep also requires accept_quote.' },
+  save_dir: SAVE_DIR_SCHEMA,
 };
 
 function tool(name, title, description, inputSchema, annotations) {
@@ -142,13 +145,15 @@ export const TOOLS = [
   tool(
     'discover',
     'Discover modules, schemas and recipes',
-    "Lists hosted modules, operations, status, and prices. Call this before estimate or submit to find a valid module, recipe, or example. With a module, returns that module's schema, examples, input slots, prices, and recipe names. With a module and a recipe or example, returns that preset spec. recipe and example are ignored unless a module is also set.",
+    "Lists hosted modules, operations, status, and prices. Call this before estimate or submit to find a valid module, recipe, or example. With a module, returns a compact summary with quickstart_spec, schema_sections, examples, input slots, prices, and recipe names. Pass section for one section's full schema, or include_schema=true for the full module schema. With a module and a recipe or example, returns that preset spec. recipe, example, section, and include_schema are ignored unless a module is also set.",
     {
       type: 'object',
       properties: {
         module: { type: 'string', enum: MODULES, description: 'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module.' },
         recipe: { type: 'string', description: 'A named preset, e.g. fireball' },
         example: { type: 'string', description: 'An example file, e.g. fireball.pyro.toml' },
+        section: { type: 'string', description: 'Optional schema section name, e.g. look, sim, emitter, or export. Returns only that section.' },
+        include_schema: { type: 'boolean', description: 'Set true to include the full module schema. Omit for the compact summary.' },
       },
     },
     { readOnlyHint: true, openWorldHint: false },
@@ -156,18 +161,18 @@ export const TOOLS = [
   tool(
     'add_input',
     'Register an input file',
-    'Registers a file a job will read. Send filename, byte size, and sha256 to get an input_id and an upload_url for a PUT of those exact bytes. A file already stored under the same SHA-256 is ready at once. For small text files, send filename and text.',
+    'Registers and uploads a file a job will read. Pass local_path for a file on disk to read, hash, and upload it in one call. Or send filename, byte size, and sha256 to get an input_id and an upload_url for a PUT of those exact bytes. A file already stored under the same SHA-256 is ready at once. For small text files, send filename and text.',
     {
       type: 'object',
       properties: {
-        filename: { type: 'string' },
+        local_path: LOCAL_PATH_SCHEMA,
+        filename: { type: 'string', description: 'File name for the input. Optional when local_path is set.' },
         bytes: { type: 'integer', minimum: 1 },
         sha256: { type: 'string' },
         content_type: { type: 'string', description: 'MIME type of the bytes, for example model/gltf-binary. Optional; inferred from the filename when omitted.' },
         text: { type: 'string' },
         idempotency_key: { type: 'string', description: 'Caller-chosen key. A retry with the same key and the same file returns the original input. A different file with the same key returns IDEMPOTENCY_CONFLICT.' },
       },
-      required: ['filename'],
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   ),
@@ -181,7 +186,7 @@ export const TOOLS = [
   tool(
     'submit',
     'Run an operation',
-    'Runs check, inspect, bake, or sweep. check validates a spec and returns the report inline, at no charge. inspect measures or compares a finished job by job_id, at no charge. bake and sweep start an async job, charge for completed work, and return the job, waiting up to wait_ms. Batches and sweeps need accept_quote, including free repeats. When a bake is above the usual price and accept_quote or max_price_usd is missing, returns PRICE_ACCEPT_REQUIRED with the quote, and nothing runs or is charged.',
+    'Runs check, inspect, bake, or sweep. check validates a spec and returns the report inline, at no charge. inspect measures or compares a finished job by job_id, at no charge. bake and sweep start an async job, charge for completed work, and return the job, waiting up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Batches and sweeps need accept_quote, including free repeats. When a bake is above the usual price and accept_quote or max_price_usd is missing, returns PRICE_ACCEPT_REQUIRED with the quote, and nothing runs or is charged.',
     {
       type: 'object',
       properties: submitProperties,
@@ -194,7 +199,7 @@ export const TOOLS = [
   tool(
     'get_job',
     'Get a job, or list jobs',
-    'Returns a job by job_id or idempotency_key: state, charge, and when succeeded each artifact once (path, bytes, sha256), one signed download base, a zip URL, warnings, compact QA, and preview_url. Waits up to wait_ms. Build a file URL as {download.base}{path}?{download.token}. detail=full returns the large report and a signed URL per file. detail=status returns state and charge only. Without job_id or idempotency_key, returns a page of recent jobs, which can be filtered by spec_name or state.',
+    'Returns a job by job_id or idempotency_key: state, charge, and when succeeded each artifact once (path, bytes, sha256), one signed download base, a zip URL, warnings, compact QA, and preview_url. Waits up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Build a file URL as {download.base}{path}?{download.token}. detail=full returns the large report and a signed URL per file. detail=status returns state and charge only. Without job_id or idempotency_key, returns a page of recent jobs, which can be filtered by spec_name or state.',
     {
       type: 'object',
       properties: {
@@ -211,6 +216,7 @@ export const TOOLS = [
         spec_name: { type: 'string', description: 'When listing jobs, keep rows whose spec name matches.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Page size when listing jobs. Defaults to 20. Minimum 1, maximum 100.' },
         cursor: { type: 'string', description: "Opaque cursor from a previous list's next_cursor. Pass it to read the next page." },
+        save_dir: SAVE_DIR_SCHEMA,
       },
     },
     { readOnlyHint: true, openWorldHint: false },
@@ -228,3 +234,9 @@ export const INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D from a TOML spec through the hosted MCP at https://mcp.spatialcompiler.dev. ' +
   'This process has no API key, so it can only list tools. Set SPATIAL_API_KEY from https://console.appliedmanifold.com, ' +
   'or run `npx -y @applied-manifold/spatial-compiler login` in a terminal, then restart the server to compile, estimate, or inspect jobs.';
+
+export const LAZY_OAUTH_INSTRUCTIONS =
+  'Spatial Compiler compiles engine-ready 3D (pyrofx, meshfx, geofx) from a TOML spec through https://mcp.spatialcompiler.dev. ' +
+  'The first tool call opens a one-time browser sign-in at https://console.appliedmanifold.com (new accounts include $5 of live usage). ' +
+  'For a fast first draft, call discover(module) for quickstart_spec and submit(operation="bake", quality="draft", wait_ms=35000). ' +
+  'Pass local_path to add_input to upload local files automatically, and save_dir to submit or get_job to save artifacts locally.';
