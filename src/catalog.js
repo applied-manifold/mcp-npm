@@ -137,11 +137,62 @@ const submitProperties = {
   save_dir: SAVE_DIR_SCHEMA,
 };
 
+
+function bakeProperties() {
+  const job = jobProperties();
+  return {
+    module: job.module,
+    spec: job.spec,
+    spec_name: job.spec_name,
+    set: job.set,
+    seed: job.seed,
+    terrain_shadows: job.terrain_shadows,
+    inputs: job.inputs,
+    max_cost_usd: job.max_cost_usd,
+    quality: {
+      type: 'string',
+      enum: QUALITIES,
+      default: 'draft',
+      description:
+        'draft (default): quick and free on the starting credit. final: shippable detail, charged by the work in the spec; call estimate (free) first for its exact price.',
+    },
+    include_preview: { type: 'boolean', default: true },
+    wait_ms: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 35000,
+      default: 30000,
+      description:
+        'Maximum milliseconds to wait on the server for the job to finish. Default 30000, at most 35000. If it is not finished, you get job_id and next, which says to call get_job with that job_id.',
+    },
+    idempotency_key: submitProperties.idempotency_key,
+    max_price_usd: {
+      type: 'number',
+      minimum: 0,
+      description: 'Run a final only if its price is at most this many US dollars. Drafts do not need it.',
+    },
+  };
+}
+
 function tool(name, title, description, inputSchema, annotations) {
   return { name, title, description, inputSchema, annotations: { title, ...annotations } };
 }
 
 export const TOOLS = [
+  tool(
+    'starter',
+    'First draft: ready spec and bake call',
+    'No arguments. Start here. Returns a ready pyrofx draft spec and the exact bake tool call to run it. Drafts are free on your starting credit, so call bake with those arguments right away; it returns the finished result in one call. For meshfx or geofx, call discover(module) and add_input for the source file first.',
+    { type: 'object', properties: {}, additionalProperties: false },
+    { readOnlyHint: true, openWorldHint: false },
+  ),
+  tool(
+    'bake',
+    'Bake: run a job and get the result in one call',
+    'The recommended way to run a job. Takes a spec the way submit does, checks and estimates it, runs it as a draft by default (free on the starting credit), waits on the server for it to finish, and returns the compact result: state, charge, each artifact once, download base, zip URL, warnings, QA and preview_url. If the job is not finished within wait_ms (up to 35 s), returns job_id, state and next, which says to call get_job with that job_id; do not bake again. Set quality final for shippable detail; if the price is above the usual one it returns PRICE_ACCEPT_REQUIRED with the quote and runs nothing. Use submit for check, inspect, batches and sweeps.',
+    { type: 'object', properties: bakeProperties(), required: ['spec'] },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  ),
   tool(
     'discover',
     'Discover modules, schemas and recipes',
@@ -233,10 +284,11 @@ export const TOOLS = [
 export const INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D from a TOML spec through the hosted MCP at https://mcp.spatialcompiler.dev. ' +
   'This process has no API key, so it can only list tools. Set SPATIAL_API_KEY from https://console.appliedmanifold.com, ' +
-  'or run `npx -y @applied-manifold/spatial-compiler login` in a terminal, then restart the server to compile, estimate, or inspect jobs.';
+  'or run `npx -y @applied-manifold/spatial-compiler login` in a terminal, then restart the server to compile. ' +
+  'Drafts are free on the starting credit. After you sign in, call starter then bake for a first draft.';
 
 export const LAZY_OAUTH_INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D (pyrofx, meshfx, geofx) from a TOML spec through https://mcp.spatialcompiler.dev. ' +
   'The first tool call opens a one-time browser sign-in at https://console.appliedmanifold.com (new accounts include $5 of live usage). ' +
-  'For a fast first draft, call discover(module) for quickstart_spec and submit(operation="bake", quality="draft", wait_ms=35000). ' +
+  'Drafts are free on the starting credit. For a first draft, call starter (no arguments), then bake with the returned arguments. ' +
   'Pass local_path to add_input to upload local files automatically, and save_dir to submit or get_job to save artifacts locally.';

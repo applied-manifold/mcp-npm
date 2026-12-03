@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = join(root, 'src', 'index.js');
-const EXPECTED = ['discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job'];
+const EXPECTED = ['starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job'];
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -71,7 +71,7 @@ try {
   });
   check('initialize succeeds', !init.error, init.error ? JSON.stringify(init.error) : '');
   const info = init.result || {};
-  check('initialize returns serverInfo.version 0.1.10', info.serverInfo?.version === '0.1.10', info.serverInfo?.version || '');
+  check('initialize returns serverInfo.version 0.1.11', info.serverInfo?.version === '0.1.11', info.serverInfo?.version || '');
   check('initialize returns instructions', typeof info.instructions === 'string' && info.instructions.includes('console.appliedmanifold.com'));
   check('instructions do not use the deep sign-in URL', !String(info.instructions || '').includes('sign-in?next='));
 
@@ -80,7 +80,7 @@ try {
   const listed = await rpc(child, 2, 'tools/list', {});
   const tools = listed.result?.tools || [];
   const names = tools.map((t) => t.name);
-  check('tools/list returns the six core tools', JSON.stringify(names) === JSON.stringify(EXPECTED), names.join(','));
+  check('tools/list returns starter, bake and the six core tools', JSON.stringify(names) === JSON.stringify(EXPECTED), names.join(','));
   for (const t of tools) {
     check(`${t.name} has title and annotations.title`, t.title && t.annotations?.title === t.title, t.title || 'missing');
     const desc = String(t.description || '').toLowerCase();
@@ -88,6 +88,16 @@ try {
       check(`${t.name} description has no "${banned}"`, !desc.includes(banned));
     }
   }
+  const starter = tools.find((t) => t.name === 'starter');
+  const bake = tools.find((t) => t.name === 'bake');
+  check('starter has no required arguments', Object.keys(starter?.inputSchema?.properties || {}).length === 0);
+  check('bake requires spec', JSON.stringify(bake?.inputSchema?.required || []) === JSON.stringify(['spec']));
+  for (const t of [starter, bake]) {
+    const desc = String(t?.description || '');
+    check(`${t.name} description has no $ price`, !desc.includes('$'));
+    check(`${t.name} says drafts are free`, /free on (your |the )?starting credit/i.test(desc), desc.slice(0, 80));
+  }
+  check('instructions mention starter and bake', String(info.instructions || '').includes('starter') && String(info.instructions || '').includes('bake'));
 
   const call = await rpc(child, 3, 'tools/call', { name: 'discover', arguments: {} });
   const isErr = call.result?.isError === true || Boolean(call.error);

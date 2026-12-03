@@ -129,7 +129,7 @@ Run `npx -y @applied-manifold/spatial-compiler --help` for a summary.
 
 The hosted service compiles fire and smoke with pyrofx, repairs and lightens meshes with meshfx, and writes terrain maps with geofx, including optional terrain shadows. meshfx accepts a GLB through `add_input`, including a model from an image-to-3D generator, and can repair it, make it lighter, and build levels of detail. The result loads in Godot and three.js. The hosted bake keeps the source UVs.
 
-The hosted server lists `discover`, `add_input`, `estimate`, `submit`, `get_job`, and `cancel_job`. `estimate` is free. `submit` starts a paid job.
+The hosted server lists `starter`, `bake`, `discover`, `add_input`, `estimate`, `submit`, `get_job`, and `cancel_job`. Drafts are free on the starting credit. Call `starter` then `bake` for a first draft. `estimate` is free.
 
 Ask your agent to write a spec, get a free price estimate, and run a job. You get back fully simulated, engine-ready 3D, plus a report your code can check. After a run, the bundled `verify-compiled-job` skill reads the receipt and inspects a framed still.
 

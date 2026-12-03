@@ -19,7 +19,7 @@ const opt = (name, fallback) => {
 const keyFile = opt('--key-file', process.env.SPATIAL_API_KEY_FILE || '');
 const specFile = opt('--spec', process.env.SPATIAL_E2E_SPEC || '');
 const skipPack = argv.includes('--skip-pack');
-const EXPECTED_TOOLS = ['discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job'];
+const EXPECTED_TOOLS = ['starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job'];
 
 let failures = 0;
 const results = {};
