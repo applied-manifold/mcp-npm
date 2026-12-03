@@ -245,7 +245,7 @@ try {
   const preTools = preList.result?.tools || [];
   const preAddInput = preTools.find((t) => t.name === 'add_input');
   const preGetJob = preTools.find((t) => t.name === 'get_job');
-  check('tools/list succeeds immediately before sign-in', preTools.length === 6 && state.authorizations === 0, `tools=${preTools.length}`);
+  check('tools/list succeeds immediately before sign-in', preTools.length === 8 && preTools[0]?.name === 'starter' && preTools[1]?.name === 'bake' && state.authorizations === 0, `tools=${preTools.map((t) => t.name).join(',')}`);
   check('local catalog advertises local_path and save_dir', Boolean(preAddInput?.inputSchema?.properties?.local_path) && Boolean(preGetJob?.inputSchema?.properties?.save_dir));
 
   // 2. First tools/call triggers browser sign-in lazily and establishes remote session

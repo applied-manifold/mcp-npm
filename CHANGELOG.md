@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.11
+
+Unauthenticated tools/list now includes starter and bake, so a client can see the first-draft path before sign-in. Drafts are free on the starting credit.
+
+### New
+
+- The local catalog lists starter and bake with the hosted descriptions, ahead of discover, add_input, estimate, submit, get_job, and cancel_job. See [MCP tools](https://appliedmanifold.com/docs/mcp-tools/).
+
+### Upgrade notes
+
+- Install 0.1.11. Existing setups that already use the connector keep working. No new environment variables.
+
+
 ## 0.1.10
 
 Startup no longer waits for a browser sign-in. You can upload a local file and save job files to a folder in one call.
