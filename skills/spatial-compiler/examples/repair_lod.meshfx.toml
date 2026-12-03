@@ -1,0 +1,23 @@
+# Repair an uploaded model and write three LODs.
+# Upload the model with add_input as "model.glb". A .stl, .obj, .ply or .fbx works the same way: change the name here.
+[source]
+file = "model.glb"
+
+[repair]
+enabled = true
+fill_holes = "small"
+floaters = "detached"
+
+[simplify]
+triangles = 20000
+
+[lod]
+count = 3
+ratio = 0.5
+
+[collision]
+mode = "hull"
+
+[export]
+targets = ["godot"]
+lod_layout = "files"

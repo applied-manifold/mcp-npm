@@ -1,0 +1,56 @@
+# A tile of fixed height (geofx.md 18): one 673 by 529 field of 20 m whose own sim height is kept exactly (here a
+# made-up basin in a 16-bit encoding, value / 50 - 130 m); a cover map steers sand; a layout adds the road and yard
+# materials and the wear. Named district_fixed before 0.3.1, with its layout district.json. Draw maps at 10 m, the grid of its land-use texture. Erosion and stamps are left out until
+# their stages are built.
+# Make the inputs first: python scripts/make_geofx_inputs.py --examples plugin/skills/geofx/examples
+[meta]
+name = "tile_fixed"
+
+[grid]
+size_m = [13440, 10560]
+cell_m = 20
+origin_m = [-6720, -5280]
+height_min_m = -130
+height_range_m = 1310.7
+
+[draw]
+cell_m = 10
+
+[source]
+# Its 16-bit source in its own encoding, written back byte for byte. (An EXR of it in metres would also do, but is
+# rounded to the integers, which HEIGHT_QUANTISED reports.)
+height = "basin_field.r16"
+height_size = [673, 529]
+height_mode = "fixed"
+cover = "cover.png"
+cover_cell_m = 20
+layout = "tile.json"
+
+# Friction [dry, wet], softness and roughness_m: geofx.md 6.11 gives each value and its source, or says it is not sourced.
+[[materials]]
+name = "soil"
+id = 0
+
+[[materials]]
+name = "sand"
+id = 2
+cover_g = [0.3, 0.6, 1, 1]
+weight = 2
+friction = [0.78, 0.78]
+softness = 0.055
+roughness_m = 0.001
+
+[[materials]]
+name = "road"
+id = 4
+weight = 0
+friction = [0.85, 0.6]
+softness = 0
+roughness_m = 0.0006
+
+# Erosion is build stage 3; off, the example asks for nothing that is not built and bakes with no warning.
+[erosion]
+enabled = false
+
+[export]
+targets = ["godot"]

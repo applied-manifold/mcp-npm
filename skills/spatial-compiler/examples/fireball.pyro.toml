@@ -1,0 +1,32 @@
+# A ground burst that swells, rolls and rises. One-shot.
+[meta]
+name = "fireball"
+notes = "Ground burst that swells, rolls and rises"
+
+[domain]
+size_m = [12, 16, 12]
+voxel_m = 0.08
+duration_s = 4.0
+
+[[emitters]]
+shape = "sphere"
+position_m = [0, 0.7, 0]
+size_m = 1.2
+start_s = 0.0
+end_s = 0.18
+fuel = 5
+temperature_k = 1900
+smoke = 1.5
+velocity_mps = 7
+
+[solver]
+# Burning needs air, so the ball burns at its rolling surface instead of all at once.
+air_limit = 0.88
+burn_rate = 10
+smoke_fade = 1.1
+
+[look]
+exposure = 1.2
+
+[export]
+pacing = "front"

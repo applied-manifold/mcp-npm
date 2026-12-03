@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Unauthenticated stdio: initialize and tools/list must succeed with no key and no TTY.
 import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -119,6 +120,21 @@ try {
 
 check('stderr has no sign-in?next deep link', !stderr.includes('sign-in?next='));
 check('process did not exit 1 before initialize', !stderr.includes('this process cannot open a browser') || failures === 0);
+
+for (const skillName of ['spatial-compiler', 'verify-compiled-job']) {
+  const skillPath = join(root, 'skills', skillName, 'SKILL.md');
+  const licensePath = join(root, 'skills', skillName, 'LICENSE');
+  check(`bundled skill ${skillName}/SKILL.md exists`, existsSync(skillPath));
+  check(`bundled skill ${skillName}/LICENSE exists`, existsSync(licensePath));
+  if (existsSync(skillPath)) {
+    const md = readFileSync(skillPath, 'utf8');
+    check(`bundled skill ${skillName} has matching frontmatter name`, md.includes(`name: ${skillName}`));
+    if (skillName === 'spatial-compiler') {
+      check('spatial-compiler skill covers pyrofx, meshfx, geofx and .spc.toml', md.includes('pyrofx') && md.includes('meshfx') && md.includes('geofx') && md.includes('.spc.toml'));
+      check('spatial-compiler skill drops stale hosted-mesh refusal', !md.toLowerCase().includes('do not invent hosted mesh'));
+    }
+  }
+}
 
 if (failures) {
   process.stderr.write(`\nstderr:\n${stderr}\n`);

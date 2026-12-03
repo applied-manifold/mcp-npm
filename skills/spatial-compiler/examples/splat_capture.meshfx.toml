@@ -1,0 +1,19 @@
+# Turn a Gaussian splat capture into a mesh with LODs.
+# Upload the capture with add_input as "capture.splat". A 3DGS .ply or a .spz works the same way: change the name here.
+# Splat finals are priced by splats in, with their own bands.
+[source]
+file = "capture.splat"
+
+[simplify]
+triangles = 20000
+
+[lod]
+count = 3
+ratio = 0.5
+
+[collision]
+mode = "none"
+
+[export]
+targets = ["godot"]
+lod_layout = "files"
