@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.10
+
+Startup no longer waits for a browser sign-in. You can upload a local file and save job files to a folder in one call.
+
+### New
+
+- If no API key is set, the server answers initialize and tools/list right away, then opens a browser sign-in on the first tool call. See [Install via MCP](https://appliedmanifold.com/docs/mcp/).
+- add_input accepts local_path: it reads the file, registers it, and uploads the bytes. See [MCP tools](https://appliedmanifold.com/docs/mcp-tools/).
+- submit and get_job accept save_dir: on a successful job, files are downloaded into that folder. See [MCP tools](https://appliedmanifold.com/docs/mcp-tools/).
+
+### Upgrade notes
+
+- Install 0.1.10. Existing setups that already use the connector keep working. No new environment variables.
+
+
 ## 0.1.9
 
 Tool parameter descriptions are clearer, so agents can pick the right tool. The Cursor plugin support address is now hello@appliedmanifold.com.
