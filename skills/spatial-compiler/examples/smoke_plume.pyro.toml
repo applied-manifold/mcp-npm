@@ -1,0 +1,39 @@
+# Dark smoke rising from a wreck and leaning with the wind. Loops.
+[meta]
+name = "smoke_plume"
+notes = "Wreck smoke leaning downwind, looping"
+
+[domain]
+size_m = [14, 18, 13]
+voxel_m = 0.1
+duration_s = 4.0
+
+[[emitters]]
+shape = "disc"
+position_m = [-3, 0.3, 0]
+size_m = 0.8
+start_s = 0.0
+end_s = 1000
+fuel = 0
+temperature_k = 520
+smoke = 5
+velocity_mps = 1.5
+direction = "up"
+spread_deg = 30
+jitter = 0.5
+
+[solver]
+cooling = 0.25
+smoke_fade = 0.45
+swirl = 0.8
+turbulence = 0.2
+turbulence_size_m = 1.2
+turbulence_where = "moving"
+wind_mps = [1.2, 0, 0]
+drag = 0.3
+
+[export]
+loop = true
+loop_blend_frames = 12
+warmup_s = 6.0
+channels = ["six_way", "motion", "depth"]

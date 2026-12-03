@@ -131,7 +131,7 @@ The hosted service compiles fire and smoke with pyrofx, repairs and lightens mes
 
 The hosted server lists `starter`, `bake`, `discover`, `add_input`, `estimate`, `submit`, `get_job`, and `cancel_job`. Drafts are free on the starting credit. Call `starter` then `bake` for a first draft. `estimate` is free.
 
-Ask your agent to write a spec, get a free price estimate, and run a job. You get back fully simulated, engine-ready 3D, plus a report your code can check. After a run, the bundled `verify-compiled-job` skill reads the receipt and inspects a framed still.
+Ask your agent to write a `.spc.toml` spec, get a free price estimate, and run a job. You get back fully simulated, engine-ready 3D, plus a report your code can check. The package bundles both the `spatial-compiler` skill (with example specs for `pyrofx`, `meshfx`, and `geofx`) and the `verify-compiled-job` skill (which reads the QA receipt and inspects a framed still).
 
 ## Clean up generated meshes (meshfx)
 

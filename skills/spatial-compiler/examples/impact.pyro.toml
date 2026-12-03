@@ -1,0 +1,73 @@
+# A shell hitting dry ground: a brief flash, earth thrown up and outward, a little smoke. One-shot.
+# Three emitters in one box: the flash is hot and short; the dust is cold, so it falls back.
+[meta]
+name = "impact"
+notes = "Mortar or tank shell impact on dry ground, about 4 m wide"
+
+[domain]
+size_m = [9, 8, 9]
+voxel_m = 0.05
+duration_s = 3.2
+substeps = 3
+
+# The flash. Little fuel and a short burn, so its heat does not carry the dust up as a column.
+[[emitters]]
+shape = "sphere"
+position_m = [0, 0.3, 0]
+size_m = 0.4
+start_s = 0.0
+end_s = 0.06
+fuel = 3
+temperature_k = 1900
+smoke = 2.0
+velocity_mps = 6
+direction = "radial"
+
+# Earth thrown up and outward in a wide cone.
+[[emitters]]
+shape = "sphere"
+position_m = [0, 0.25, 0]
+size_m = 0.4
+start_s = 0.0
+end_s = 0.15
+fuel = 0
+temperature_k = 293
+dust = 12
+velocity_mps = 11
+direction = "up"
+spread_deg = 120
+jitter = 0.6
+
+# The skirt thrown outward along the ground.
+[[emitters]]
+shape = "ring"
+position_m = [0, 0.2, 0]
+size_m = 0.5
+start_s = 0.0
+end_s = 0.12
+fuel = 0
+temperature_k = 293
+dust = 10
+velocity_mps = 8
+direction = "radial"
+jitter = 0.6
+
+[solver]
+burn_rate = 30
+cooling = 8
+air_limit = 0.5
+buoyancy = 0.3
+smoke_fade = 1.4
+swirl = 0.6
+turbulence = 0.5
+turbulence_size_m = 0.4
+turbulence_where = "moving"
+drag = 0.9
+
+[look]
+exposure = 2.5
+smoke_colour = [0.05, 0.05, 0.05]   # colours are linear light: 0.2 already shows as mid grey
+dust_colour = [0.13, 0.09, 0.055]   # dark dry earth
+
+[export]
+pacing = "front"

@@ -1,0 +1,46 @@
+# A steady fire about a metre and a half across. Loops.
+[meta]
+name = "fire"
+notes = "Steady ground fire, looping"
+
+[domain]
+# 8 m deep: at 6 m faint gas reached the +z face from frame 9 (DOMAIN_CLIPPING at final quality).
+size_m = [6, 8, 8]
+voxel_m = 0.05
+duration_s = 2.0
+
+[[emitters]]
+shape = "disc"
+position_m = [0, 0.15, 0]
+size_m = 0.7
+start_s = 0.0
+end_s = 1000
+fuel = 6
+temperature_k = 1500
+smoke = 0.2
+velocity_mps = 1.5
+direction = "up"
+spread_deg = 25
+jitter = 0.6
+
+[solver]
+# Burning needs air, so the flames lick up the outside of the fuel instead of filling it.
+air_limit = 0.88
+burn_rate = 12
+# Drag stands in for the air a real fire pulls in, which slows the column; the smoke is gone before the box top.
+cooling = 2.5
+soot = 0.35
+smoke_fade = 4.5
+drag = 1.5
+swirl = 0.8
+turbulence = 0.7
+turbulence_size_m = 0.5
+
+[look]
+exposure = 2.6
+smoke_density = 0.6
+
+[export]
+loop = true
+loop_blend_frames = 12
+warmup_s = 2.5

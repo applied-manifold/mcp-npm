@@ -1,0 +1,29 @@
+# Clean up a model from a 3D generator (Meshy, Tripo, TRELLIS and the like) and write four LODs.
+# Upload the model with add_input as "generated.glb". kind = "generated" needs units.size_m: set it to the real height.
+[source]
+file = "generated.glb"
+kind = "generated"
+
+[units]
+size_m = 1.8
+size_axis = "height"
+
+[repair]
+enabled = true
+fill_holes = "all"
+remesh = "auto"
+floaters = "detached"
+
+[simplify]
+triangles = 10000
+
+[lod]
+count = 4
+ratio = 0.5
+
+[collision]
+mode = "none"
+
+[export]
+targets = ["godot"]
+lod_layout = "files"

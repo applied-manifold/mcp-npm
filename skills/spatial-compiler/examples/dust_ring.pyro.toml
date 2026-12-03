@@ -1,0 +1,40 @@
+# The ring of dust a blast kicks out along the ground. One-shot.
+[meta]
+name = "dust_ring"
+notes = "Ground dust thrown outward by a blast"
+
+[domain]
+size_m = [20, 5, 20]
+voxel_m = 0.1
+duration_s = 3.0
+
+[[emitters]]
+shape = "ring"
+position_m = [0, 0.3, 0]
+size_m = 1.5
+start_s = 0.0
+end_s = 0.15
+fuel = 0
+temperature_k = 293
+smoke = 0
+dust = 12
+velocity_mps = 14
+direction = "radial"
+jitter = 0.6
+
+[solver]
+buoyancy = 0.4
+smoke_fade = 1.4
+swirl = 0.5
+turbulence = 0.6
+turbulence_size_m = 0.6
+turbulence_where = "moving"
+drag = 0.8
+
+[[views]]
+name = "main"
+pitch_deg = 35
+
+[export]
+pacing = "front"
+channels = ["six_way", "motion", "depth"]
