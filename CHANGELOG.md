@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.12
+
+The npm package now bundles the full spatial-compiler skill, and local uploads can use R2 multipart for large files. This release also adds the Gemini CLI extension manifest.
+
+### New
+
+- The full spatial-compiler skill is bundled beside verify-compiled-job, so an install gets the hosted skill files.
+- add_input can upload a large local_path with R2 multipart instead of one PUT.
+- A Gemini CLI extension manifest is included.
+
+### Upgrade notes
+
+- Install 0.1.12. Existing setups that already use the connector keep working. No new environment variables.
+
 ## 0.1.11
 
 Unauthenticated tools/list now includes starter and bake, so a client can see the first-draft path before sign-in. Drafts are free on the starting credit.
