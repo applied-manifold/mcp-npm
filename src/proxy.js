@@ -1,7 +1,7 @@
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { LAZY_OAUTH_INSTRUCTIONS, TOOLS } from './catalog.js';
+import { LAZY_OAUTH_INSTRUCTIONS, PROMPTS, TOOLS } from './catalog.js';
 import { KEY_URL, USER_AGENT, VERSION, log } from './config.js';
 import {
   augmentTools,
@@ -228,7 +228,7 @@ export async function runProxy({ url, auth, signInFirst = false }) {
           id: message.id,
           result: {
             protocolVersion: message.params?.protocolVersion || '2025-06-18',
-            capabilities: { tools: {} },
+            capabilities: { tools: {}, prompts: { listChanged: false } },
             serverInfo: { name: 'spatial-compiler', title: 'Spatial Compiler', version: VERSION },
             instructions: LAZY_OAUTH_INSTRUCTIONS,
           },
@@ -236,6 +236,10 @@ export async function runProxy({ url, auth, signInFirst = false }) {
         return;
       }
       if (message?.method === 'notifications/initialized') {
+        return;
+      }
+      if (isRequest(message) && message.method === 'prompts/list') {
+        await local.send({ jsonrpc: '2.0', id: message.id, result: { prompts: PROMPTS } });
         return;
       }
       if (isRequest(message) && message.method === 'tools/list') {
