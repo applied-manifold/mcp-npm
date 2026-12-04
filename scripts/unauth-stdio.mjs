@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = join(root, 'src', 'index.js');
-const EXPECTED = ['starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job', 'share_job'];
+const EXPECTED = ['analyze', 'starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job', 'share_job'];
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -98,7 +98,7 @@ try {
     check(`${t.name} description has no $ price`, !desc.includes('$'));
     check(`${t.name} says drafts are free`, /free on (your |the )?starting credit/i.test(desc), desc.slice(0, 80));
   }
-  check('instructions mention starter and bake', String(info.instructions || '').includes('starter') && String(info.instructions || '').includes('bake'));
+  check('instructions mention analyze first', String(info.instructions || '').includes('call analyze (no arguments) first'));
 
   const call = await rpc(child, 3, 'tools/call', { name: 'discover', arguments: {} });
   const isErr = call.result?.isError === true || Boolean(call.error);

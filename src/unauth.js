@@ -1,7 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { INSTRUCTIONS, TOOLS } from './catalog.js';
+import { CallToolRequestSchema, ListPromptsRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { INSTRUCTIONS, PROMPTS, TOOLS } from './catalog.js';
 import { VERSION, log } from './config.js';
 
 const CONSOLE = 'https://console.appliedmanifold.com';
@@ -9,10 +9,11 @@ const CONSOLE = 'https://console.appliedmanifold.com';
 export async function runUnauthCatalog() {
   log(`No API key set. Listing tools only. Get a free key at ${CONSOLE} and set SPATIAL_API_KEY to compile, estimate, or inspect jobs.`);
   const server = new Server({ name: 'spatial-compiler', title: 'Spatial Compiler', version: VERSION }, {
-    capabilities: { tools: {} },
+    capabilities: { tools: {}, prompts: { listChanged: false } },
     instructions: INSTRUCTIONS,
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: PROMPTS }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => ({
     isError: true,
     content: [

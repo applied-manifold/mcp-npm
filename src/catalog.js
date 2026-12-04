@@ -180,6 +180,13 @@ function tool(name, title, description, inputSchema, annotations) {
 
 export const TOOLS = [
   tool(
+    'analyze',
+    'Analyze: what to compile from your project (guidance only)',
+    'Start here after connecting, before any first draft. Takes no arguments. Returns guidance for proposing project-specific drafts: a checklist of what to inspect locally, ranking rules, a capability map with draft prices, your credit left, best-default first-run recipes, a prefilled consent line for one approval, how to run the approved drafts in parallel with idempotency keys, and how to present before and after per bake with credit left. Privacy: analyze returns guidance only. It takes no arguments and accepts no file lists or file contents, so nothing from your project is sent to Spatial Compiler during analysis. You inspect the project on the user\'s machine, and only inputs the user explicitly approves are uploaded.',
+    { type: 'object', properties: {}, additionalProperties: false },
+    { readOnlyHint: true, openWorldHint: false },
+  ),
+  tool(
     'starter',
     'First draft: ready spec and bake call',
     'Start here. With no arguments, returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
@@ -306,10 +313,22 @@ export const INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D from a TOML spec through the hosted MCP at https://mcp.spatialcompiler.dev. ' +
   'This process has no API key, so it can only list tools. Set SPATIAL_API_KEY from https://console.appliedmanifold.com, ' +
   'or run `npx -y @applied-manifold/spatial-compiler login` in a terminal, then restart the server to compile. ' +
-  'Drafts are free on the starting credit. After you sign in, call starter then bake for a first draft.';
+  'Drafts are free on the starting credit. After you sign in, if there are no jobs yet call analyze (no arguments) first, ' +
+  'then show the user the ranked options with one consent line.';
 
 export const LAZY_OAUTH_INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D (pyrofx, meshfx, geofx) from a TOML spec through https://mcp.spatialcompiler.dev. ' +
   'The first tool call opens a one-time browser sign-in at https://console.appliedmanifold.com (new accounts include $5 of live usage). ' +
-  'Drafts are free on the starting credit. For a first draft, call starter (no arguments), then bake with the returned arguments. ' +
+  'Drafts are free on the starting credit. If there are no jobs yet, call analyze (no arguments) first: it returns how to inspect the user\'s project locally, ' +
+  'rank what to compile, draft prices and credit left, and a consent line for one approval. starter(module=...) is the fallback for a ready spec. ' +
   'Pass local_path to add_input to upload local files automatically, and save_dir to submit or get_job to save artifacts locally.';
+
+/** Local prompts/list answer for unauthenticated stdio. The hosted server serves prompts/get. */
+export const PROMPTS = [
+  {
+    name: 'analyze',
+    title: 'Suggest what to compile from my project',
+    description:
+      'Look at my project locally and suggest what to compile. Guidance only: nothing from the project is sent to Spatial Compiler.',
+  },
+];
