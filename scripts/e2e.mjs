@@ -206,7 +206,7 @@ if (!skipPack) {
     const files = info.files.map((f) => f.path);
     results.pack = { filename: info.filename, size: info.size, files };
     check('npm pack', pack.status === 0, `${info.filename} ${info.size} bytes, files: ${files.join(', ')}`);
-    const allowed = (p) => p === 'package.json' || p === 'LICENSE' || p === 'README.md' || p.startsWith('src/');
+    const allowed = (p) => ['package.json', 'LICENSE', 'README.md', 'CHANGELOG.md'].includes(p) || ['src/', 'skills/', 'action/'].some((d) => p.startsWith(d));
     check('tarball has only the published surface', files.every(allowed));
     const tarball = join(packDir, info.filename);
     const r = spawnSync('npx', ['--yes', `file:${tarball}`, '--help'], {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.14
+
+The local MCP catalog now lists the analyze tool and an analyze prompt. After sign-in, when there are no jobs yet, the first-run instructions say to call analyze first.
+
+### New
+
+- analyze (no arguments) returns guidance for proposing project-specific drafts: a checklist of what to inspect locally, ranking rules, a capability map with draft prices, the credit left, best-default first-run recipes, and a prefilled consent line for one approval. It returns guidance only and accepts no files.
+- prompts/list offers an optional analyze prompt.
+
+### Fixes
+
+- The package now has a spatial-compiler command, so npx -y @applied-manifold/spatial-compiler still starts the MCP server after spatial-compiler-check was added.
+
+### Upgrade notes
+
+- Install 0.1.14. Existing setups that already use the connector keep working. No new environment variables.
+
 ## 0.1.13
 
 The local MCP catalog now lists the share_job tool, and starter takes an optional module and engine so it can return a meshfx or geofx starter spec, not only the pyrofx fire draft. The bundled spatial-compiler skill covers the meshfx engine target presets.
