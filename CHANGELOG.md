@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.13
+
+The local MCP catalog now lists the share_job tool, and starter takes an optional module and engine so it can return a meshfx or geofx starter spec, not only the pyrofx fire draft. The bundled spatial-compiler skill covers the meshfx engine target presets.
+
+### New
+
+- share_job mints a permanent public share link for a succeeded job, or an unlisted 30-day private preview link with public=false.
+- starter accepts module (pyrofx, meshfx or geofx) and, for meshfx, engine (threejs, godot, unity, unreal or roblox). With no arguments it still returns the pyrofx fire draft.
+- The bundled spatial-compiler skill describes the meshfx engine target presets.
+
+### Upgrade notes
+
+- Install 0.1.13. Existing setups that already use the connector keep working. No new environment variables.
+
 ## 0.1.12
 
 The npm package now bundles the full spatial-compiler skill, and local uploads can use R2 multipart for large files. This release also adds the Gemini CLI extension manifest.
