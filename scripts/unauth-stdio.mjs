@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = join(root, 'src', 'index.js');
-const EXPECTED = ['starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job'];
+const EXPECTED = ['starter', 'bake', 'discover', 'add_input', 'estimate', 'submit', 'get_job', 'cancel_job', 'share_job'];
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -91,7 +91,7 @@ try {
   }
   const starter = tools.find((t) => t.name === 'starter');
   const bake = tools.find((t) => t.name === 'bake');
-  check('starter has no required arguments', Object.keys(starter?.inputSchema?.properties || {}).length === 0);
+  check('starter has no required arguments', !(starter?.inputSchema?.required?.length));
   check('bake requires spec', JSON.stringify(bake?.inputSchema?.required || []) === JSON.stringify(['spec']));
   for (const t of [starter, bake]) {
     const desc = String(t?.description || '');
