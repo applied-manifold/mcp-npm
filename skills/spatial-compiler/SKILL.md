@@ -12,10 +12,20 @@ Connect at `https://spatialcompiler.dev/mcp` (or `https://mcp.spatialcompiler.de
 ## Modules
 
 - **pyrofx** (alias `pyro`): fire, smoke, explosions, and dust flipbook sheets from a `.spc.toml` or `.pyrofx.toml` spec (`.pyro.toml` still works). Runs on a GPU worker.
-- **meshfx**: clean up, repair, and LOD a GLB, STL, OBJ, PLY, or FBX model from a `.spc.toml` or `.meshfx.toml` spec. Runs on a CPU worker, with GPU routing when GPU detail baking or UV unwrap is requested. Also turns a Gaussian splat capture (3DGS `.ply`, `.splat`, or `.spz`) into a mesh.
+- **meshfx**: clean up, repair, and LOD a GLB, STL, OBJ, PLY, or FBX model from a `.spc.toml` or `.meshfx.toml` spec. Runs on a CPU worker, with GPU routing when GPU detail baking or UV unwrap is requested. Also turns a Gaussian splat capture (3DGS `.ply`, `.splat`, or `.spz`) into a mesh. Interactive zero-login preview: `https://console.appliedmanifold.com/fix`.
 - **geofx**: terrain from a `.spc.toml` or `.geofx.toml` spec (`.geo.toml` still works), with optional terrain shadows, on a CPU worker.
 
 Name the spec `<name>.spc.toml` (module-specific `<name>.pyrofx.toml`, `<name>.meshfx.toml`, `<name>.geofx.toml`, and legacy `.pyro.toml` / `.geo.toml` stay accepted, or pass `module` with a short name on MCP).
+
+### Engine targets (`meshfx`)
+
+Set `[export] targets = [...]` and `lod_layout = "files"` to match the user's engine (`threejs`, `godot`, `unity`, `unreal`, or `roblox`). Recommended starting budgets for AI-generated meshes (`[source] kind = "generated"`, `[repair] enabled = true, fill_holes = "all", remesh = "auto", floaters = "detached"`):
+
+- **Three.js / Web**: `export.targets = ["threejs"]`, `simplify.triangles = 10000`, `lod.count = 3`, `collision.mode = "none"`.
+- **Godot 4**: `export.targets = ["godot"]`, `simplify.triangles = 15000`, `lod.count = 4`, `collision.mode = "hull"`.
+- **Unity**: `export.targets = ["unity"]`, `simplify.triangles = 20000`, `lod.count = 4`, `collision.mode = "hull"`.
+- **Unreal Engine**: `export.targets = ["unreal"]`, `simplify.triangles = 35000`, `lod.count = 4`, `collision.mode = "hull"`.
+- **Roblox**: `export.targets = ["roblox"]`, `simplify.triangles = 9500`, `lod.count = 2`, `collision.mode = "hull"`.
 
 Prefer Draft quality while iterating. Use Final when the user wants shippable detail. A draft never costs more than the same spec as a final.
 
