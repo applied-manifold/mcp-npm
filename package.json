@@ -1,6 +1,6 @@
 {
   "name": "@applied-manifold/spatial-compiler",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Your agent gets fully simulated, engine-ready 3D in seconds through the hosted Spatial Compiler MCP.",
   "license": "MIT",
   "author": "Applied Manifold",
@@ -20,6 +20,7 @@
   ],
   "type": "module",
   "bin": {
+    "spatial-compiler": "src/index.js",
     "spatial-compiler-mcp": "src/index.js",
     "spatial-compiler-check": "src/asset-check.js"
   },
