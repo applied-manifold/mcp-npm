@@ -107,6 +107,16 @@ const server = createServer(async (req, res) => {
     state.uploadedContentType = req.headers['content-type'];
     return res.writeHead(200).end('ok');
   }
+  const mpPart = url.pathname.match(/^\/upload\/in_mp\/parts\/(\d+)$/);
+  if (mpPart && req.method === 'PUT') {
+    state.mpParts = state.mpParts || new Map();
+    state.mpParts.set(Number(mpPart[1]), rawBuf);
+    return json(res, 200, { part_number: Number(mpPart[1]), etag: `e-${mpPart[1]}`, bytes: rawBuf.length });
+  }
+  if (url.pathname === '/upload/in_mp/complete' && req.method === 'POST') {
+    state.mpCompleted = true;
+    return json(res, 200, { input_id: 'in_mp', status: 'ready' });
+  }
   if (url.pathname === '/dl/job_1/mesh.glb' && url.searchParams.get('tok') === 'abc') {
     return res.writeHead(200, { 'content-type': 'model/gltf-binary' }).end(artifactBytes);
   }
@@ -158,14 +168,28 @@ const server = createServer(async (req, res) => {
       }
       if (name === 'add_input') {
         state.lastAddInputArgs = args;
-        const payload = {
-          input_id: 'in_1',
-          status: 'pending_upload',
-          upload_url: `${base}/upload/in_1`,
-          filename: args.filename,
-          bytes: args.bytes,
-          sha256: args.sha256,
-        };
+        const payload = args.filename === 'huge.glb'
+          ? {
+              input_id: 'in_mp',
+              status: 'awaiting_upload',
+              upload_mode: 'multipart',
+              part_size_bytes: 10,
+              part_count: Math.ceil(args.bytes / 10),
+              upload_part_url_template: `${base}/upload/in_mp/parts/{part_number}`,
+              upload_complete_url: `${base}/upload/in_mp/complete`,
+              upload_abort_url: `${base}/upload/in_mp/abort`,
+              filename: args.filename,
+              bytes: args.bytes,
+              sha256: args.sha256,
+            }
+          : {
+              input_id: 'in_1',
+              status: 'pending_upload',
+              upload_url: `${base}/upload/in_1`,
+              filename: args.filename,
+              bytes: args.bytes,
+              sha256: args.sha256,
+            };
         return json(res, 200, {
           jsonrpc: '2.0',
           id: msg.id,
@@ -293,6 +317,17 @@ try {
   check('get_job(save_dir) strips save_dir before remote', state.lastGetJobArgs?.job_id === 'job_1' && !('save_dir' in state.lastGetJobArgs));
   check('get_job(save_dir) downloads artifact bytes to disk', existsSync(downloadedPath) && readFileSync(downloadedPath).equals(artifactBytes) && jobBody.saved_files?.length === 1);
   check('get_job(save_dir) blocks path traversal', !existsSync(join(work, 'escape.txt')) && jobBody.download_errors?.some((e) => e.path === '../escape.txt'));
+
+  // Multipart upload via local_path (25 bytes split into 10 + 10 + 5).
+  const hugePath = join(work, 'huge.glb');
+  const hugeBytes = Buffer.from('0123456789abcdefghij12345');
+  writeFileSync(hugePath, hugeBytes);
+  const mpRes = await rpc('tools/call', { name: 'add_input', arguments: { local_path: hugePath } });
+  const mpBody = JSON.parse(mpRes.result?.content?.[0]?.text || '{}');
+  const reassembled = state.mpParts
+    ? Buffer.concat([state.mpParts.get(1) || Buffer.alloc(0), state.mpParts.get(2) || Buffer.alloc(0), state.mpParts.get(3) || Buffer.alloc(0)])
+    : Buffer.alloc(0);
+  check('add_input(local_path) handles multipart chunks and completes', mpBody.status === 'ready' && mpBody.uploaded === true && state.mpCompleted === true && reassembled.equals(hugeBytes), JSON.stringify(mpBody));
 } catch (err) {
   check('oauth mock session', false, err.message);
   console.log(stderr);

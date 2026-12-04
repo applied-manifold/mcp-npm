@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, resolve, sep } from 'node:path';
 
@@ -137,8 +138,19 @@ export function toolErrorResult(message) {
   };
 }
 
+async function hashFileStreaming(filePath) {
+  const hash = createHash('sha256');
+  await new Promise((resolveDone, rejectDone) => {
+    const stream = createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', rejectDone);
+    stream.on('end', resolveDone);
+  });
+  return hash.digest('hex');
+}
+
 /**
- * If `add_input` was called with `local_path`, read and hash the file locally
+ * If `add_input` was called with `local_path`, stat and stream-hash the file locally
  * and rewrite the arguments to `{ filename, bytes, sha256, content_type, ... }`.
  */
 export async function prepareLocalAddInput(rawArgs) {
@@ -146,16 +158,21 @@ export async function prepareLocalAddInput(rawArgs) {
     return { args: rawArgs, prepared: null };
   }
   const resolved = resolve(expandHome(rawArgs.local_path));
-  let fileData;
+  let bytes;
+  let sha256;
   try {
-    fileData = await readFile(resolved);
+    const info = await stat(resolved);
+    if (!info.isFile()) {
+      throw new Error('path is not a regular file');
+    }
+    bytes = info.size;
+    if (bytes === 0) {
+      throw new Error('file is empty (0 bytes)');
+    }
+    sha256 = await hashFileStreaming(resolved);
   } catch (err) {
     throw new Error(`Could not read local_path "${rawArgs.local_path}": ${err.message}`);
   }
-  if (fileData.byteLength === 0) {
-    throw new Error(`local_path "${rawArgs.local_path}" is empty (0 bytes).`);
-  }
-  const sha256 = createHash('sha256').update(fileData).digest('hex');
   const filename = (typeof rawArgs.filename === 'string' && rawArgs.filename.trim()) || basename(resolved);
   const contentType =
     (typeof rawArgs.content_type === 'string' && rawArgs.content_type.trim()) || inferContentType(filename);
@@ -164,7 +181,7 @@ export async function prepareLocalAddInput(rawArgs) {
   delete args.local_path;
   delete args.text;
   args.filename = filename;
-  args.bytes = fileData.byteLength;
+  args.bytes = bytes;
   args.sha256 = sha256;
   if (!args.content_type) args.content_type = contentType;
 
@@ -173,18 +190,85 @@ export async function prepareLocalAddInput(rawArgs) {
     prepared: {
       localPath: resolved,
       filename,
-      bytes: fileData.byteLength,
+      bytes,
       sha256,
       contentType,
-      fileData,
     },
   };
 }
 
+async function uploadMultipart(payload, prepared) {
+  const partSize = Number(payload.part_size_bytes);
+  const partCount = Number(payload.part_count);
+  const template = String(payload.upload_part_url_template || '');
+  const completeUrl = String(payload.upload_complete_url || '');
+  const abortUrl = typeof payload.upload_abort_url === 'string' ? payload.upload_abort_url : '';
+  if (!Number.isSafeInteger(partSize) || partSize <= 0 || !Number.isSafeInteger(partCount) || partCount <= 0 || !template || !completeUrl) {
+    return { ok: false, error: `Registered multipart input ${payload.input_id || ''}, but server metadata was incomplete.` };
+  }
+  const abortBestEffort = async () => {
+    if (!abortUrl) return;
+    try { await fetch(abortUrl, { method: 'DELETE' }); } catch { /* best effort */ }
+  };
+  const fh = await open(prepared.localPath, 'r');
+  try {
+    for (let partNumber = 1; partNumber <= partCount; partNumber++) {
+      const offset = (partNumber - 1) * partSize;
+      const len = Math.min(partSize, prepared.bytes - offset);
+      const buf = Buffer.allocUnsafe(len);
+      let readTotal = 0;
+      while (readTotal < len) {
+        const { bytesRead } = await fh.read(buf, readTotal, len - readTotal, offset + readTotal);
+        if (bytesRead === 0) break;
+        readTotal += bytesRead;
+      }
+      if (readTotal !== len) {
+        await abortBestEffort();
+        return { ok: false, error: `File changed while reading part ${partNumber} of ${prepared.localPath}.` };
+      }
+      const partUrl = template.replace('{part_number}', String(partNumber));
+      let res;
+      try {
+        res = await fetch(partUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(len),
+          },
+          body: buf,
+        });
+      } catch (err) {
+        await abortBestEffort();
+        return { ok: false, error: `Multipart upload failed on part ${partNumber}/${partCount}: ${err.message}` };
+      }
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        await abortBestEffort();
+        return { ok: false, error: `Multipart part ${partNumber}/${partCount} returned HTTP ${res.status}: ${body.slice(0, 300)}` };
+      }
+    }
+  } finally {
+    await fh.close();
+  }
+  let done;
+  try {
+    done = await fetch(completeUrl, { method: 'POST' });
+  } catch (err) {
+    await abortBestEffort();
+    return { ok: false, error: `Multipart complete failed: ${err.message}` };
+  }
+  if (!done.ok) {
+    const body = await done.text().catch(() => '');
+    await abortBestEffort();
+    return { ok: false, error: `Multipart complete returned HTTP ${done.status}: ${body.slice(0, 300)}` };
+  }
+  return { ok: true };
+}
+
 /**
  * Finish a local `add_input` call: if the hosted service returned an
- * `upload_url` (status !== 'ready'), PUT the exact bytes there so the input
- * is immediately ready for `estimate` or `submit`.
+ * `upload_url` (single PUT) or multipart upload URLs (status !== 'ready'),
+ * upload the exact bytes so the input is immediately ready for `estimate` or `submit`.
  */
 export async function completeLocalUpload(result, prepared) {
   if (!prepared || !result || result.isError) return result;
@@ -192,10 +276,35 @@ export async function completeLocalUpload(result, prepared) {
   if (!parsed) return result;
   const { payload, textIndex } = parsed;
 
-  if (payload.status === 'ready' || !payload.upload_url) {
+  if (payload.status === 'ready') {
     payload.local_path = prepared.localPath;
     payload.uploaded = false;
     return replaceJsonResult(result, payload, textIndex);
+  }
+
+  if (payload.upload_mode === 'multipart') {
+    const outcome = await uploadMultipart(payload, prepared);
+    if (!outcome.ok) return toolErrorResult(outcome.error);
+    payload.status = 'ready';
+    payload.uploaded = true;
+    payload.local_path = prepared.localPath;
+    delete payload.upload_part_url_template;
+    delete payload.upload_complete_url;
+    delete payload.upload_abort_url;
+    return replaceJsonResult(result, payload, textIndex);
+  }
+
+  if (!payload.upload_url) {
+    payload.local_path = prepared.localPath;
+    payload.uploaded = false;
+    return replaceJsonResult(result, payload, textIndex);
+  }
+
+  let fileData;
+  try {
+    fileData = await readFile(prepared.localPath);
+  } catch (err) {
+    return toolErrorResult(`Registered input ${payload.input_id || ''}, but could not read file for upload: ${err.message}`);
   }
 
   let res;
@@ -206,7 +315,7 @@ export async function completeLocalUpload(result, prepared) {
         'Content-Type': prepared.contentType,
         'Content-Length': String(prepared.bytes),
       },
-      body: prepared.fileData,
+      body: fileData,
     });
   } catch (err) {
     return toolErrorResult(`Registered input ${payload.input_id || ''}, but PUT upload failed: ${err.message}`);
