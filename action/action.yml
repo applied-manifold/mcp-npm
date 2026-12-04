@@ -1,0 +1,74 @@
+name: Spatial Compiler Asset Check
+description: Validate and compile 3D assets against topology, LOD, and physics readiness gates with Spatial Compiler.
+inputs:
+  api-key:
+    description: Spatial Compiler API key (store as secrets.SPATIAL_API_KEY)
+    required: true
+  spec:
+    description: Path to a .spc.toml spec file (optional when engine is set)
+    required: false
+    default: ''
+  engine:
+    description: Target engine preset when spec is omitted (threejs, godot, unity, unreal, roblox)
+    required: false
+    default: 'godot'
+  inputs:
+    description: Space-separated list of 3D asset paths to check (e.g. assets/hero.glb)
+    required: true
+  quality:
+    description: Compile quality (draft or final)
+    required: false
+    default: 'draft'
+  max-triangles:
+    description: Optional maximum LOD0 triangle budget
+    required: false
+    default: ''
+  require-watertight:
+    description: Fail when repaired mesh is not watertight (true or false)
+    required: false
+    default: 'false'
+  out-dir:
+    description: Optional directory to save compiled artifacts
+    required: false
+    default: ''
+outputs:
+  summary-path:
+    description: Path to the generated Markdown telemetry summary
+    value: ${{ steps.check.outputs.summary_path }}
+runs:
+  using: composite
+  steps:
+    - name: Run Spatial Compiler Asset Check
+      id: check
+      shell: bash
+      env:
+        SPATIAL_API_KEY: ${{ inputs.api-key }}
+        INPUT_SPEC: ${{ inputs.spec }}
+        INPUT_ENGINE: ${{ inputs.engine }}
+        INPUT_FILES: ${{ inputs.inputs }}
+        INPUT_QUALITY: ${{ inputs.quality }}
+        INPUT_MAX_TRIS: ${{ inputs.max-triangles }}
+        INPUT_WATERTIGHT: ${{ inputs.require-watertight }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        SUMMARY_PATH="${RUNNER_TEMP:-/tmp}/spatial-compiler-summary.md"
+        echo "summary_path=${SUMMARY_PATH}" >> "$GITHUB_OUTPUT"
+        ARGS=(--quality "$INPUT_QUALITY" --summary-file "$SUMMARY_PATH")
+        if [ -n "$INPUT_SPEC" ]; then
+          ARGS+=(--spec "$INPUT_SPEC")
+        else
+          ARGS+=(--engine "$INPUT_ENGINE")
+        fi
+        if [ -n "$INPUT_MAX_TRIS" ]; then
+          ARGS+=(--max-triangles "$INPUT_MAX_TRIS")
+        fi
+        if [ "$INPUT_WATERTIGHT" = "true" ]; then
+          ARGS+=(--require-watertight)
+        fi
+        if [ -n "$INPUT_OUT_DIR" ]; then
+          ARGS+=(--out "$INPUT_OUT_DIR")
+        fi
+        for f in $INPUT_FILES; do
+          ARGS+=(--input "$f")
+        done
+        npx --yes --package @applied-manifold/spatial-compiler spatial-compiler-check "${ARGS[@]}"
