@@ -136,6 +136,21 @@ for (const skillName of ['spatial-compiler', 'verify-compiled-job']) {
   }
 }
 
+// Plain `npx -y @applied-manifold/spatial-compiler` resolves the bin entry matching the unscoped package name
+// whenever package.json declares more than one bin. Keep that invariant tested on every change.
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const unscopedName = String(pkg.name || '').replace(/^@[^/]+\//, '');
+const bins = typeof pkg.bin === 'string' ? { [unscopedName]: pkg.bin } : (pkg.bin || {});
+check(`package.json bin maps plain npx name "${unscopedName}" to src/index.js`, bins[unscopedName] === 'src/index.js', String(bins[unscopedName] || 'missing'));
+for (const [binName, relTarget] of Object.entries(bins)) {
+  const absTarget = join(root, relTarget);
+  check(`bin "${binName}" target exists (${relTarget})`, existsSync(absTarget));
+  if (existsSync(absTarget)) {
+    const head = readFileSync(absTarget, 'utf8').slice(0, 64);
+    check(`bin "${binName}" has node shebang`, head.startsWith('#!/usr/bin/env node'));
+  }
+}
+
 if (failures) {
   process.stderr.write(`\nstderr:\n${stderr}\n`);
 }
