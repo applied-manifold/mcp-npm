@@ -182,8 +182,15 @@ export const TOOLS = [
   tool(
     'starter',
     'First draft: ready spec and bake call',
-    'No arguments. Start here. Returns a ready pyrofx draft spec and the exact bake tool call to run it. Drafts are free on your starting credit, so call bake with those arguments right away; it returns the finished result in one call. For meshfx or geofx, call discover(module) and add_input for the source file first.',
-    { type: 'object', properties: {}, additionalProperties: false },
+    'Start here. With no arguments, returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
+    {
+      type: 'object',
+      properties: {
+        module: { type: 'string', enum: ['pyrofx', 'pyro', 'meshfx', 'geofx'], description: 'Optional module (defaults to pyrofx).' },
+        engine: { type: 'string', enum: ['threejs', 'godot', 'unity', 'unreal', 'roblox'], description: 'Target engine preset when module is meshfx (defaults to threejs).' },
+      },
+      additionalProperties: false,
+    },
     { readOnlyHint: true, openWorldHint: false },
   ),
   tool(
@@ -278,6 +285,20 @@ export const TOOLS = [
     'Cancels a queued job, or stops the remaining parts of a sweep that spans several sheets. Returns the updated job. Do not use this to check status or to download results; call get_job for that. A bake that has already been dispatched cannot be cancelled.',
     { type: 'object', properties: { job_id: { type: 'string', description: 'The job_id returned by submit. This is not an idempotency_key.' } }, required: ['job_id'] },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  ),
+  tool(
+    'share_job',
+    'Create a permanent public share link',
+    'Mints a permanent, indexable, embeddable share link (and ?embed=1 URL) for a succeeded job. Pass public=false for an unlisted 30-day private preview link instead.',
+    {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string', description: 'The succeeded job_id to share.' },
+        public: { type: 'boolean', default: true, description: 'True (default) for a permanent public share link; false for a 30-day private preview link.' },
+      },
+      required: ['job_id'],
+    },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   ),
 ];
 
