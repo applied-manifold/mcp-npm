@@ -31,4 +31,6 @@ jobs:
         env:
           CI: ""
         run: npm run test:oauth
+      - name: Run CI asset-check mock tests
+        run: npm run test:check
       - run: npm pack --dry-run

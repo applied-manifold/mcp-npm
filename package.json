@@ -20,11 +20,13 @@
   ],
   "type": "module",
   "bin": {
-    "spatial-compiler-mcp": "src/index.js"
+    "spatial-compiler-mcp": "src/index.js",
+    "spatial-compiler-check": "src/asset-check.js"
   },
   "main": "src/index.js",
   "files": [
     "src",
+    "action",
     "skills",
     "LICENSE",
     "CHANGELOG.md",
@@ -40,7 +42,8 @@
     "start": "node src/index.js",
     "test": "node scripts/e2e.mjs",
     "test:oauth": "node scripts/oauth-mock.mjs",
-    "test:unauth": "node scripts/unauth-stdio.mjs"
+    "test:unauth": "node scripts/unauth-stdio.mjs",
+    "test:check": "node scripts/asset-check-mock.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2"
