@@ -31,12 +31,12 @@ Prefer Draft quality while iterating. Use Final when the user wants shippable de
 
 ## Fast path (first draft)
 
-1. For an account with no jobs yet, offer a sample run in plain words (`You have $5 in starter credit. Run a sample fire draft for $0.05?`).
-2. After one yes, call `starter` with no arguments. Call `bake` with the returned `bake.arguments`. Skip `estimate` and do not ask again. `bake` runs the draft, waits on the server, and returns the finished result in one call.
+1. Call `starter` with no arguments. Drafts are free on the starting credit that comes with every new account, so run one without asking the user first. `starter` returns a ready pyrofx draft spec and the exact `bake` call.
+2. Call `bake` with those arguments. It checks and estimates the spec, runs a draft, waits on the server and returns the finished result in one call. Drafts do not require `estimate` or `accept_quote` first.
 3. If `bake` returns a `job_id` with state still running, call `get_job` with that `job_id` and `wait_ms` 35000 until the state is succeeded, partial, failed, cancelled, or rejected. Do not call `bake` again.
 4. For a different module or a custom spec, `discover(module)` returns a compact summary: `recipes`, `quickstart_spec`, and `schema_sections` (pass `section="<name>"` or `include_schema=true` only when you need detailed field docs).
 5. For files the spec reads (e.g. a `.glb` for `meshfx`), register them with `add_input` (or pass `local_path` when using the local npm connector), then `bake(module=..., spec=..., inputs=[{input_id, as}])`.
-6. After a run, use the `verify-compiled-job` skill: read the compact QA receipt, open the framed still, share `preview_url` with the user, and offer a final render or a compile of one of their files.
+6. After a run, use the `verify-compiled-job` skill: read the compact QA receipt, open the framed still, and send `preview_url` to the user.
 
 ## Full loop (custom finals, batches, sweeps)
 
