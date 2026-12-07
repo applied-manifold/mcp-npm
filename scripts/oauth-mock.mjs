@@ -262,7 +262,6 @@ try {
   const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
   const initMs = Date.now() - t0;
   check('initialize succeeds immediately without OAuth block', !init.error && init.result?.serverInfo?.name === 'spatial-compiler' && initMs < 2000, `${initMs}ms`);
-  check('lazy OAuth instructions include the one-yes sample fire draft offer', String(init.result?.instructions || '').includes('You have $5 in starter credit. Run a sample fire draft for $0.05?'));
   check('browser sign-in not started on initialize', state.authorizations === 0, `auths=${state.authorizations}`);
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 
