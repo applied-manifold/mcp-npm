@@ -188,8 +188,8 @@ export const TOOLS = [
   ),
   tool(
     'starter',
-    'First draft: ready spec and bake call',
-    'Start here. With no arguments, returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
+    'Get a fallback starter spec',
+    'Use as a fallback when you want a ready spec for one module without running analyze first. With no arguments, it returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
     {
       type: 'object',
       properties: {
