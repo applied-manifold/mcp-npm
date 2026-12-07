@@ -99,6 +99,7 @@ try {
     check(`${t.name} says drafts are free`, /free on (your |the )?starting credit/i.test(desc), desc.slice(0, 80));
   }
   check('instructions mention analyze first', String(info.instructions || '').includes('call analyze (no arguments) first'));
+  check('instructions include the one-yes sample fire draft offer', String(info.instructions || '').includes('You have $5 in starter credit. Run a sample fire draft for $0.05?'));
 
   const call = await rpc(child, 3, 'tools/call', { name: 'discover', arguments: {} });
   const isErr = call.result?.isError === true || Boolean(call.error);
