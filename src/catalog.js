@@ -310,18 +310,20 @@ export const TOOLS = [
 ];
 
 export const INSTRUCTIONS =
-  'Spatial Compiler compiles engine-ready 3D from a TOML spec through the hosted MCP at https://mcp.spatialcompiler.dev. ' +
+  'Spatial Compiler compiles engine-ready 3D assets from a TOML spec at https://mcp.spatialcompiler.dev. ' +
   'This process has no API key, so it can only list tools. Set SPATIAL_API_KEY from https://console.appliedmanifold.com, ' +
   'or run `npx -y @applied-manifold/spatial-compiler login` in a terminal, then restart the server to compile. ' +
-  'Drafts are free on the starting credit. After you sign in, if there are no jobs yet call analyze (no arguments) first, ' +
-  'then show the user the ranked options with one consent line.';
+  'New accounts start with $5 in starter credit. On a fresh account with no jobs yet, ask: "You have $5 in starter credit. Run a sample fire draft for $0.05?" ' +
+  'After one yes, call starter with no arguments, then bake with bake.arguments. For local project suggestions, call analyze (no arguments) first.';
 
 export const LAZY_OAUTH_INSTRUCTIONS =
-  'Spatial Compiler compiles engine-ready 3D (pyrofx, meshfx, geofx) from a TOML spec through https://mcp.spatialcompiler.dev. ' +
-  'The first tool call opens a one-time browser sign-in at https://console.appliedmanifold.com (new accounts include $5 of live usage). ' +
-  'Drafts are free on the starting credit. If there are no jobs yet, call analyze (no arguments) first: it returns how to inspect the user\'s project locally, ' +
-  'rank what to compile, draft prices and credit left, and a consent line for one approval. starter(module=...) is the fallback for a ready spec. ' +
-  'Pass local_path to add_input to upload local files automatically, and save_dir to submit or get_job to save artifacts locally.';
+  'Spatial Compiler compiles engine-ready 3D assets (pyrofx, meshfx, geofx) from a TOML spec through https://mcp.spatialcompiler.dev. ' +
+  'The first tool call opens a one-time browser sign-in at https://console.appliedmanifold.com. New accounts start with $5 in starter credit. ' +
+  'If this account has no jobs yet, ask: "You have $5 in starter credit. Run a sample fire draft for $0.05?" ' +
+  'After one yes, call starter with no arguments, then bake with bake.arguments. Skip estimate and do not ask again. ' +
+  'When it finishes, share the preview link and offer a final render or a compile of the user\'s files. ' +
+  'For local project suggestions, call analyze with no arguments. ' +
+  'Pass local_path to add_input to upload local files, and save_dir to submit or get_job to save output files locally.';
 
 /** Local prompts/list answer for unauthenticated stdio. The hosted server serves prompts/get. */
 export const PROMPTS = [
