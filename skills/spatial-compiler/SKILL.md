@@ -31,12 +31,14 @@ Prefer Draft quality while iterating. Use Final when the user wants shippable de
 
 ## Fast path (first draft)
 
-1. Call `starter` with no arguments. Drafts are free on the starting credit that comes with every new account, so run one without asking the user first. `starter` returns a ready pyrofx draft spec and the exact `bake` call.
-2. Call `bake` with those arguments. It checks and estimates the spec, runs a draft, waits on the server and returns the finished result in one call. Drafts do not require `estimate` or `accept_quote` first.
-3. If `bake` returns a `job_id` with state still running, call `get_job` with that `job_id` and `wait_ms` 35000 until the state is succeeded, partial, failed, cancelled, or rejected. Do not call `bake` again.
-4. For a different module or a custom spec, `discover(module)` returns a compact summary: `recipes`, `quickstart_spec`, and `schema_sections` (pass `section="<name>"` or `include_schema=true` only when you need detailed field docs).
-5. For files the spec reads (e.g. a `.glb` for `meshfx`), register them with `add_input` (or pass `local_path` when using the local npm connector), then `bake(module=..., spec=..., inputs=[{input_id, as}])`.
-6. After a run, use the `verify-compiled-job` skill: read the compact QA receipt, open the framed still, and send `preview_url` to the user.
+1. For a first run, or when the user says "Look at my project and suggest what to compile.", call `analyze` with no arguments. It returns guidance only and accepts no project files or file lists.
+2. Inspect the project locally using the checklist from `analyze`, rank the matching draft options (fire draft $0.05, meshfx draft $0.10, geofx draft $0.50; new accounts start with $5), and show the user the ranked options with one approval line.
+3. After approval, run the approved drafts in parallel with `bake`, each with a unique `idempotency_key`. Each `bake` call checks and estimates the spec, runs a draft, waits on the server, and returns the finished result in one call. Drafts do not require `estimate` or `accept_quote` first.
+4. If you need a ready spec for one module without inspecting the project, call `starter` as a fallback: `starter()` for pyrofx, `starter(module="meshfx", engine=...)`, or `starter(module="geofx")`.
+5. If `bake` returns a `job_id` with state still running, call `get_job` with that `job_id` and `wait_ms` 35000 until the state is succeeded, partial, failed, cancelled, or rejected. Do not call `bake` again.
+6. For a different module or a custom spec, `discover(module)` returns a compact summary: `recipes`, `quickstart_spec`, and `schema_sections` (pass `section="<name>"` or `include_schema=true` only when you need detailed field docs).
+7. For files the spec reads (e.g. a `.glb` for `meshfx`), register them with `add_input` (or pass `local_path` when using the local npm connector), then `bake(module=..., spec=..., inputs=[{input_id, as}])`.
+8. After a run, use the `verify-compiled-job` skill: read the compact QA receipt, open the framed still, and send `preview_url` to the user.
 
 ## Full loop (custom finals, batches, sweeps)
 
