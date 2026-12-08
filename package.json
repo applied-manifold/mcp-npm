@@ -44,6 +44,7 @@
     "test": "node scripts/e2e.mjs",
     "test:oauth": "node scripts/oauth-mock.mjs",
     "test:unauth": "node scripts/unauth-stdio.mjs",
+    "test:rigfx": "node scripts/rigfx-flag.mjs",
     "test:check": "node scripts/asset-check-mock.mjs"
   },
   "dependencies": {

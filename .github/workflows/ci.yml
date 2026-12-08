@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:unauth
+      - run: npm run test:rigfx
       - name: Run mock OAuth and local upload tests
         env:
           CI: ""

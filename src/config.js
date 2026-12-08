@@ -26,3 +26,8 @@ export function apiKey() {
 export function log(message) {
   process.stderr.write(`[spatial-compiler] ${message}\n`);
 }
+
+/** Whether the experimental rigfx module is enabled in the local catalog. */
+export function rigfxEnabled() {
+  return process.env.SPATIAL_ENABLE_RIGFX === '1';
+}
