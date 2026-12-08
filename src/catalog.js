@@ -2,11 +2,26 @@
  * aligned with the hosted Spatial Compiler MCP: what each tool does and
  * returns, nothing about how a model should behave. */
 
+import { rigfxEnabled } from './config.js';
 import { LOCAL_PATH_SCHEMA, SAVE_DIR_SCHEMA } from './local-files.js';
 
 const MODULES = ['pyrofx', 'pyro', 'meshfx', 'geofx'];
 const QUALITIES = ['draft', 'final'];
 const SHADOW_SECTORS = [0, 8, 16, 32];
+
+const JOB_MODULE_DESCRIPTION =
+  'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module. meshfx takes one GLB. geofx takes a .geo.toml terrain spec and up to four inputs. Optional when spec_name ends in a module extension.';
+const JOB_MODULE_DESCRIPTION_RIGFX =
+  'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module. meshfx takes one GLB. geofx takes a .geo.toml terrain spec and up to four inputs. rigfx takes a character model (.glb/.gltf/.fbx) and optional skeleton JSON. Optional when spec_name ends in a module extension.';
+
+const DISCOVER_MODULE_DESCRIPTION =
+  'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module.';
+const DISCOVER_MODULE_DESCRIPTION_RIGFX =
+  'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module. rigfx takes a character model (.glb/.gltf/.fbx) and optional skeleton JSON.';
+
+function moduleEnum(rigfx) {
+  return rigfx ? [...MODULES, 'rigfx'] : [...MODULES];
+}
 
 const axis = {
   type: 'object',
@@ -14,13 +29,12 @@ const axis = {
   required: ['key', 'values'],
 };
 
-function jobProperties() {
+function jobProperties(rigfx = false) {
   return {
     module: {
       type: 'string',
-      enum: MODULES,
-      description:
-        'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module. meshfx takes one GLB. geofx takes a .geo.toml terrain spec and up to four inputs. Optional when spec_name ends in a module extension.',
+      enum: moduleEnum(rigfx),
+      description: rigfx ? JOB_MODULE_DESCRIPTION_RIGFX : JOB_MODULE_DESCRIPTION,
     },
     operation: {
       type: 'string',
@@ -104,42 +118,47 @@ const waitMs = {
   description: 'Maximum milliseconds to wait for the job to finish, up to 35 seconds.',
 };
 
-const estimateProperties = {
-  ...jobProperties(),
-  price_cursor: { type: 'string', description: 'For a large run, pass sweep.price_cursor or the preceding sweep.next_cursor to read up to 100 row prices.' },
-  idempotency_key: { type: 'string', description: 'For a batch or sweep retry, supply its original key to estimate the stored quote and incremental daily allowance.' },
+const idempotencyKey = {
+  type: 'string',
+  description:
+    'Caller-chosen key. A retry with the same key and body returns the original job. A different body returns IDEMPOTENCY_CONFLICT. Without a key, an identical bake within 10 minutes of a succeeded job for this API key returns that job and is not charged again.',
 };
 
-const submitProperties = {
-  ...jobProperties(),
-  operation: {
-    type: 'string',
-    enum: ['check', 'inspect', 'bake', 'sweep'],
-    default: 'bake',
-    description: 'Check a spec or inspect a finished job inline for free. Bake and sweep create jobs.',
-  },
-  job_id: { type: 'string', description: 'Finished job to inspect.' },
-  compare_job_id: { type: 'string', description: 'Earlier job to compare with job_id.' },
-  measure_between: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2, description: 'Two positioned part paths to measure in metres.' },
-  part: { type: 'string', description: 'Exact path returned in inspect.parts.' },
-  frame: { type: 'integer', minimum: 0, description: 'Zero-based flipbook frame to isolate.' },
-  image: { type: 'boolean', default: true, description: 'Include a framed inspect still when available. False returns numbers only.' },
-  include_preview: { type: 'boolean', default: true },
-  wait_ms: waitMs,
-  detail,
-  idempotency_key: {
-    type: 'string',
-    description:
-      'Caller-chosen key. A retry with the same key and body returns the original job. A different body returns IDEMPOTENCY_CONFLICT. Without a key, an identical bake within 10 minutes of a succeeded job for this API key returns that job and is not charged again.',
-  },
-  accept_quote: { type: 'string', description: 'Quote id (q_...). Required for every batch and sweep, including at the usual price.' },
-  max_price_usd: { type: 'number', minimum: 0, description: 'Maximum price in US dollars. Every batch and sweep also requires accept_quote.' },
-  save_dir: SAVE_DIR_SCHEMA,
-};
+function estimateProperties(rigfx = false) {
+  return {
+    ...jobProperties(rigfx),
+    price_cursor: { type: 'string', description: 'For a large run, pass sweep.price_cursor or the preceding sweep.next_cursor to read up to 100 row prices.' },
+    idempotency_key: { type: 'string', description: 'For a batch or sweep retry, supply its original key to estimate the stored quote and incremental daily allowance.' },
+  };
+}
 
+function submitProperties(rigfx = false) {
+  return {
+    ...jobProperties(rigfx),
+    operation: {
+      type: 'string',
+      enum: ['check', 'inspect', 'bake', 'sweep'],
+      default: 'bake',
+      description: 'Check a spec or inspect a finished job inline for free. Bake and sweep create jobs.',
+    },
+    job_id: { type: 'string', description: 'Finished job to inspect.' },
+    compare_job_id: { type: 'string', description: 'Earlier job to compare with job_id.' },
+    measure_between: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2, description: 'Two positioned part paths to measure in metres.' },
+    part: { type: 'string', description: 'Exact path returned in inspect.parts.' },
+    frame: { type: 'integer', minimum: 0, description: 'Zero-based flipbook frame to isolate.' },
+    image: { type: 'boolean', default: true, description: 'Include a framed inspect still when available. False returns numbers only.' },
+    include_preview: { type: 'boolean', default: true },
+    wait_ms: waitMs,
+    detail,
+    idempotency_key: idempotencyKey,
+    accept_quote: { type: 'string', description: 'Quote id (q_...). Required for every batch and sweep, including at the usual price.' },
+    max_price_usd: { type: 'number', minimum: 0, description: 'Maximum price in US dollars. Every batch and sweep also requires accept_quote.' },
+    save_dir: SAVE_DIR_SCHEMA,
+  };
+}
 
-function bakeProperties() {
-  const job = jobProperties();
+function bakeProperties(rigfx = false) {
+  const job = jobProperties(rigfx);
   return {
     module: job.module,
     spec: job.spec,
@@ -165,7 +184,7 @@ function bakeProperties() {
       description:
         'Maximum milliseconds to wait on the server for the job to finish. Default 30000, at most 35000. If it is not finished, you get job_id and next, which says to call get_job with that job_id.',
     },
-    idempotency_key: submitProperties.idempotency_key,
+    idempotency_key: idempotencyKey,
     max_price_usd: {
       type: 'number',
       minimum: 0,
@@ -178,136 +197,141 @@ function tool(name, title, description, inputSchema, annotations) {
   return { name, title, description, inputSchema, annotations: { title, ...annotations } };
 }
 
-export const TOOLS = [
-  tool(
-    'analyze',
-    'Analyze: what to compile from your project (guidance only)',
-    'Start here after connecting, before any first draft. Takes no arguments. Returns guidance for proposing project-specific drafts: a checklist of what to inspect locally, ranking rules, a capability map with draft prices, your credit left, best-default first-run recipes, a prefilled consent line for one approval, how to run the approved drafts in parallel with idempotency keys, and how to present before and after per bake with credit left. Privacy: analyze returns guidance only. It takes no arguments and accepts no file lists or file contents, so nothing from your project is sent to Spatial Compiler during analysis. You inspect the project on the user\'s machine, and only inputs the user explicitly approves are uploaded.',
-    { type: 'object', properties: {}, additionalProperties: false },
-    { readOnlyHint: true, openWorldHint: false },
-  ),
-  tool(
-    'starter',
-    'Get a fallback starter spec',
-    'Use as a fallback when you want a ready spec for one module without running analyze first. With no arguments, it returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
-    {
-      type: 'object',
-      properties: {
-        module: { type: 'string', enum: ['pyrofx', 'pyro', 'meshfx', 'geofx'], description: 'Optional module (defaults to pyrofx).' },
-        engine: { type: 'string', enum: ['threejs', 'godot', 'unity', 'unreal', 'roblox'], description: 'Target engine preset when module is meshfx (defaults to threejs).' },
-      },
-      additionalProperties: false,
-    },
-    { readOnlyHint: true, openWorldHint: false },
-  ),
-  tool(
-    'bake',
-    'Bake: run a job and get the result in one call',
-    'The recommended way to run a job. Takes a spec the way submit does, checks and estimates it, runs it as a draft by default (free on the starting credit), waits on the server for it to finish, and returns the compact result: state, charge, each artifact once, download base, zip URL, warnings, QA and preview_url. If the job is not finished within wait_ms (up to 35 s), returns job_id, state and next, which says to call get_job with that job_id; do not bake again. Set quality final for shippable detail; if the price is above the usual one it returns PRICE_ACCEPT_REQUIRED with the quote and runs nothing. Use submit for check, inspect, batches and sweeps.',
-    { type: 'object', properties: bakeProperties(), required: ['spec'] },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  ),
-  tool(
-    'discover',
-    'Discover modules, schemas and recipes',
-    "Lists hosted modules, operations, status, and prices. Call this before estimate or submit to find a valid module, recipe, or example. With a module, returns a compact summary with quickstart_spec, schema_sections, examples, input slots, prices, and recipe names. Pass section for one section's full schema, or include_schema=true for the full module schema. With a module and a recipe or example, returns that preset spec. recipe, example, section, and include_schema are ignored unless a module is also set.",
-    {
-      type: 'object',
-      properties: {
-        module: { type: 'string', enum: MODULES, description: 'Module id. pyro and pyrofx are the same fire, smoke, dust and explosion module.' },
-        recipe: { type: 'string', description: 'A named preset, e.g. fireball' },
-        example: { type: 'string', description: 'An example file, e.g. fireball.pyro.toml' },
-        section: { type: 'string', description: 'Optional schema section name, e.g. look, sim, emitter, or export. Returns only that section.' },
-        include_schema: { type: 'boolean', description: 'Set true to include the full module schema. Omit for the compact summary.' },
-      },
-    },
-    { readOnlyHint: true, openWorldHint: false },
-  ),
-  tool(
-    'add_input',
-    'Register an input file',
-    'Registers and uploads a file a job will read. Pass local_path for a file on disk to read, hash, and upload it in one call. Or send filename, byte size, and sha256 to get an input_id and an upload_url for a PUT of those exact bytes. A file already stored under the same SHA-256 is ready at once. For small text files, send filename and text.',
-    {
-      type: 'object',
-      properties: {
-        local_path: LOCAL_PATH_SCHEMA,
-        filename: { type: 'string', description: 'File name for the input. Optional when local_path is set.' },
-        bytes: { type: 'integer', minimum: 1 },
-        sha256: { type: 'string' },
-        content_type: { type: 'string', description: 'MIME type of the bytes, for example model/gltf-binary. Optional; inferred from the filename when omitted.' },
-        text: { type: 'string' },
-        idempotency_key: { type: 'string', description: 'Caller-chosen key. A retry with the same key and the same file returns the original input. A different file with the same key returns IDEMPOTENCY_CONFLICT.' },
-      },
-    },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  ),
-  tool(
-    'estimate',
-    'Estimate price and time',
-    'Validates a job without running it or charging. Call this before submit to see the price and time. Prefer this over submit with operation check when you only need pricing; use submit check when you need the validation report. Returns the price (price_usd, usual_price_usd, meter, breakdown, knobs), a one-line summary, whether the cache will hit, a quote, and a labeled time estimate. accept_required is true when the price is above the usual one. quote_required is true for batches and sweeps, and the quote id is in the result. A bake also includes the draft and final price of the same spec. A sweep includes its price range, axes, and parts. Large runs paginate per_variant with price_cursor. too_large names a knob that would bring the run under the time limit. quote_warning may include a suggested domain.voxel_m and price.',
-    { type: 'object', properties: estimateProperties, required: ['spec'] },
-    { readOnlyHint: true, openWorldHint: false },
-  ),
-  tool(
-    'submit',
-    'Run an operation',
-    'Runs check, inspect, bake, or sweep. check validates a spec and returns the report inline, at no charge. inspect measures or compares a finished job by job_id, at no charge. bake and sweep start an async job, charge for completed work, and return the job, waiting up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Batches and sweeps need accept_quote, including free repeats. When a bake is above the usual price and accept_quote or max_price_usd is missing, returns PRICE_ACCEPT_REQUIRED with the quote, and nothing runs or is charged.',
-    {
-      type: 'object',
-      properties: submitProperties,
-      if: { properties: { operation: { const: 'inspect' } }, required: ['operation'] },
-      then: { required: ['job_id'] },
-      else: { required: ['spec'] },
-    },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  ),
-  tool(
-    'get_job',
-    'Get a job, or list jobs',
-    'Returns a job by job_id or idempotency_key: state, charge, and when succeeded each artifact once (path, bytes, sha256), one signed download base, a zip URL, warnings, compact QA, and preview_url. Waits up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Build a file URL as {download.base}{path}?{download.token}. detail=full returns the large report and a signed URL per file. detail=status returns state and charge only. Without job_id or idempotency_key, returns a page of recent jobs, which can be filtered by spec_name or state.',
-    {
-      type: 'object',
-      properties: {
-        job_id: { type: 'string', description: 'The job_id returned by submit.' },
-        idempotency_key: { type: 'string', description: 'The idempotency_key of the job to return.' },
-        wait_ms: waitMs,
-        batch: { type: 'string', description: "Batch job_id. When set, list that batch's child jobs instead of recent jobs." },
-        include_preview: {
-          type: 'boolean',
-          description: 'Include a framed inspect still. Default true only for detail=full; compact and lean return the preview path on the download base instead.',
+export function buildTools({ rigfx = rigfxEnabled() } = {}) {
+  const modules = moduleEnum(rigfx);
+  return [
+    tool(
+      'analyze',
+      'Analyze: what to compile from your project (guidance only)',
+      'Start here after connecting, before any first draft. Takes no arguments. Returns guidance for proposing project-specific drafts: a checklist of what to inspect locally, ranking rules, a capability map with draft prices, your credit left, best-default first-run recipes, a prefilled consent line for one approval, how to run the approved drafts in parallel with idempotency keys, and how to present before and after per bake with credit left. Privacy: analyze returns guidance only. It takes no arguments and accepts no file lists or file contents, so nothing from your project is sent to Spatial Compiler during analysis. You inspect the project on the user\'s machine, and only inputs the user explicitly approves are uploaded.',
+      { type: 'object', properties: {}, additionalProperties: false },
+      { readOnlyHint: true, openWorldHint: false },
+    ),
+    tool(
+      'starter',
+      'Get a fallback starter spec',
+      'Use as a fallback when you want a ready spec for one module without running analyze first. With no arguments, it returns a ready pyrofx fire draft spec and the exact bake tool call to run it. Pass module="meshfx" (with optional engine: threejs, godot, unity, unreal, or roblox) or module="geofx" for an engine-ready starter spec. Drafts are free on your starting credit.',
+      {
+        type: 'object',
+        properties: {
+          module: { type: 'string', enum: modules, description: 'Optional module (defaults to pyrofx).' },
+          engine: { type: 'string', enum: ['threejs', 'godot', 'unity', 'unreal', 'roblox'], description: 'Target engine preset when module is meshfx (defaults to threejs).' },
         },
-        detail,
-        state: { type: 'string', enum: ['queued', 'dispatched', 'running', 'succeeded', 'partial', 'failed', 'cancelled', 'rejected'] },
-        spec_name: { type: 'string', description: 'When listing jobs, keep rows whose spec name matches.' },
-        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Page size when listing jobs. Defaults to 20. Minimum 1, maximum 100.' },
-        cursor: { type: 'string', description: "Opaque cursor from a previous list's next_cursor. Pass it to read the next page." },
-        save_dir: SAVE_DIR_SCHEMA,
+        additionalProperties: false,
       },
-    },
-    { readOnlyHint: true, openWorldHint: false },
-  ),
-  tool(
-    'cancel_job',
-    'Cancel a job',
-    'Cancels a queued job, or stops the remaining parts of a sweep that spans several sheets. Returns the updated job. Do not use this to check status or to download results; call get_job for that. A bake that has already been dispatched cannot be cancelled.',
-    { type: 'object', properties: { job_id: { type: 'string', description: 'The job_id returned by submit. This is not an idempotency_key.' } }, required: ['job_id'] },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-  ),
-  tool(
-    'share_job',
-    'Create a permanent public share link',
-    'Mints a permanent, indexable, embeddable share link (and ?embed=1 URL) for a succeeded job. Pass public=false for an unlisted 30-day private preview link instead.',
-    {
-      type: 'object',
-      properties: {
-        job_id: { type: 'string', description: 'The succeeded job_id to share.' },
-        public: { type: 'boolean', default: true, description: 'True (default) for a permanent public share link; false for a 30-day private preview link.' },
+      { readOnlyHint: true, openWorldHint: false },
+    ),
+    tool(
+      'bake',
+      'Bake: run a job and get the result in one call',
+      'The recommended way to run a job. Takes a spec the way submit does, checks and estimates it, runs it as a draft by default (free on the starting credit), waits on the server for it to finish, and returns the compact result: state, charge, each artifact once, download base, zip URL, warnings, QA and preview_url. If the job is not finished within wait_ms (up to 35 s), returns job_id, state and next, which says to call get_job with that job_id; do not bake again. Set quality final for shippable detail; if the price is above the usual one it returns PRICE_ACCEPT_REQUIRED with the quote and runs nothing. Use submit for check, inspect, batches and sweeps.',
+      { type: 'object', properties: bakeProperties(rigfx), required: ['spec'] },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    ),
+    tool(
+      'discover',
+      'Discover modules, schemas and recipes',
+      "Lists hosted modules, operations, status, and prices. Call this before estimate or submit to find a valid module, recipe, or example. With a module, returns a compact summary with quickstart_spec, schema_sections, examples, input slots, prices, and recipe names. Pass section for one section's full schema, or include_schema=true for the full module schema. With a module and a recipe or example, returns that preset spec. recipe, example, section, and include_schema are ignored unless a module is also set.",
+      {
+        type: 'object',
+        properties: {
+          module: { type: 'string', enum: modules, description: rigfx ? DISCOVER_MODULE_DESCRIPTION_RIGFX : DISCOVER_MODULE_DESCRIPTION },
+          recipe: { type: 'string', description: 'A named preset, e.g. fireball' },
+          example: { type: 'string', description: 'An example file, e.g. fireball.pyro.toml' },
+          section: { type: 'string', description: 'Optional schema section name, e.g. look, sim, emitter, or export. Returns only that section.' },
+          include_schema: { type: 'boolean', description: 'Set true to include the full module schema. Omit for the compact summary.' },
+        },
       },
-      required: ['job_id'],
-    },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  ),
-];
+      { readOnlyHint: true, openWorldHint: false },
+    ),
+    tool(
+      'add_input',
+      'Register an input file',
+      'Registers and uploads a file a job will read. Pass local_path for a file on disk to read, hash, and upload it in one call. Or send filename, byte size, and sha256 to get an input_id and an upload_url for a PUT of those exact bytes. A file already stored under the same SHA-256 is ready at once. For small text files, send filename and text.',
+      {
+        type: 'object',
+        properties: {
+          local_path: LOCAL_PATH_SCHEMA,
+          filename: { type: 'string', description: 'File name for the input. Optional when local_path is set.' },
+          bytes: { type: 'integer', minimum: 1 },
+          sha256: { type: 'string' },
+          content_type: { type: 'string', description: 'MIME type of the bytes, for example model/gltf-binary. Optional; inferred from the filename when omitted.' },
+          text: { type: 'string' },
+          idempotency_key: { type: 'string', description: 'Caller-chosen key. A retry with the same key and the same file returns the original input. A different file with the same key returns IDEMPOTENCY_CONFLICT.' },
+        },
+      },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    ),
+    tool(
+      'estimate',
+      'Estimate price and time',
+      'Validates a job without running it or charging. Call this before submit to see the price and time. Prefer this over submit with operation check when you only need pricing; use submit check when you need the validation report. Returns the price (price_usd, usual_price_usd, meter, breakdown, knobs), a one-line summary, whether the cache will hit, a quote, and a labeled time estimate. accept_required is true when the price is above the usual one. quote_required is true for batches and sweeps, and the quote id is in the result. A bake also includes the draft and final price of the same spec. A sweep includes its price range, axes, and parts. Large runs paginate per_variant with price_cursor. too_large names a knob that would bring the run under the time limit. quote_warning may include a suggested domain.voxel_m and price.',
+      { type: 'object', properties: estimateProperties(rigfx), required: ['spec'] },
+      { readOnlyHint: true, openWorldHint: false },
+    ),
+    tool(
+      'submit',
+      'Run an operation',
+      'Runs check, inspect, bake, or sweep. check validates a spec and returns the report inline, at no charge. inspect measures or compares a finished job by job_id, at no charge. bake and sweep start an async job, charge for completed work, and return the job, waiting up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Batches and sweeps need accept_quote, including free repeats. When a bake is above the usual price and accept_quote or max_price_usd is missing, returns PRICE_ACCEPT_REQUIRED with the quote, and nothing runs or is charged.',
+      {
+        type: 'object',
+        properties: submitProperties(rigfx),
+        if: { properties: { operation: { const: 'inspect' } }, required: ['operation'] },
+        then: { required: ['job_id'] },
+        else: { required: ['spec'] },
+      },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    ),
+    tool(
+      'get_job',
+      'Get a job, or list jobs',
+      'Returns a job by job_id or idempotency_key: state, charge, and when succeeded each artifact once (path, bytes, sha256), one signed download base, a zip URL, warnings, compact QA, and preview_url. Waits up to wait_ms. Pass save_dir to download succeeded job artifacts to a local directory automatically. Build a file URL as {download.base}{path}?{download.token}. detail=full returns the large report and a signed URL per file. detail=status returns state and charge only. Without job_id or idempotency_key, returns a page of recent jobs, which can be filtered by spec_name or state.',
+      {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'The job_id returned by submit.' },
+          idempotency_key: { type: 'string', description: 'The idempotency_key of the job to return.' },
+          wait_ms: waitMs,
+          batch: { type: 'string', description: "Batch job_id. When set, list that batch's child jobs instead of recent jobs." },
+          include_preview: {
+            type: 'boolean',
+            description: 'Include a framed inspect still. Default true only for detail=full; compact and lean return the preview path on the download base instead.',
+          },
+          detail,
+          state: { type: 'string', enum: ['queued', 'dispatched', 'running', 'succeeded', 'partial', 'failed', 'cancelled', 'rejected'] },
+          spec_name: { type: 'string', description: 'When listing jobs, keep rows whose spec name matches.' },
+          limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Page size when listing jobs. Defaults to 20. Minimum 1, maximum 100.' },
+          cursor: { type: 'string', description: "Opaque cursor from a previous list's next_cursor. Pass it to read the next page." },
+          save_dir: SAVE_DIR_SCHEMA,
+        },
+      },
+      { readOnlyHint: true, openWorldHint: false },
+    ),
+    tool(
+      'cancel_job',
+      'Cancel a job',
+      'Cancels a queued job, or stops the remaining parts of a sweep that spans several sheets. Returns the updated job. Do not use this to check status or to download results; call get_job for that. A bake that has already been dispatched cannot be cancelled.',
+      { type: 'object', properties: { job_id: { type: 'string', description: 'The job_id returned by submit. This is not an idempotency_key.' } }, required: ['job_id'] },
+      { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    ),
+    tool(
+      'share_job',
+      'Create a permanent public share link',
+      'Mints a permanent, indexable, embeddable share link (and ?embed=1 URL) for a succeeded job. Pass public=false for an unlisted 30-day private preview link instead.',
+      {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'The succeeded job_id to share.' },
+          public: { type: 'boolean', default: true, description: 'True (default) for a permanent public share link; false for a 30-day private preview link.' },
+        },
+        required: ['job_id'],
+      },
+      { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    ),
+  ];
+}
+
+export const TOOLS = buildTools();
 
 export const INSTRUCTIONS =
   'Spatial Compiler compiles engine-ready 3D from a TOML spec through the hosted MCP at https://mcp.spatialcompiler.dev. ' +
