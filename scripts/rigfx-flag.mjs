@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTools } from '../src/catalog.js';
+import { INSTRUCTIONS, LAZY_OAUTH_INSTRUCTIONS, buildTools } from '../src/catalog.js';
 import { rigfxEnabled } from '../src/config.js';
 import { inferContentType, prepareLocalAddInput } from '../src/local-files.js';
 
@@ -16,6 +16,7 @@ const entry = join(root, 'src', 'index.js');
 const BASE_MODULES = ['pyrofx', 'pyro', 'meshfx', 'geofx'];
 const RIGFX_MODULES = ['pyrofx', 'pyro', 'meshfx', 'geofx', 'rigfx'];
 const MODULE_TOOLS = ['starter', 'bake', 'discover', 'estimate', 'submit'];
+const DESCRIBED_MODULE_TOOLS = ['bake', 'discover', 'estimate', 'submit'];
 const NON_MODULE_TOOLS = ['analyze', 'add_input', 'get_job', 'cancel_job', 'share_job'];
 const RIGFX_DESC_NOTE = 'rigfx takes a character model (.glb/.gltf/.fbx) and optional skeleton JSON.';
 
@@ -28,6 +29,20 @@ function check(name, ok, detail = '') {
 function rpc(child, id, method, params) {
   return new Promise((resolveReq, reject) => {
     let buf = '';
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.stdout.off('data', onData);
+      child.off('exit', onExit);
+      child.off('error', onError);
+    };
+    const onExit = (code, signal) => {
+      cleanup();
+      reject(new Error(`child exited before ${method} response (code=${code}, signal=${signal})`));
+    };
+    const onError = (err) => {
+      cleanup();
+      reject(err);
+    };
     const onData = (chunk) => {
       buf += chunk;
       let nl;
@@ -42,18 +57,19 @@ function rpc(child, id, method, params) {
           continue;
         }
         if (msg.id === id) {
-          clearTimeout(timer);
-          child.stdout.off('data', onData);
+          cleanup();
           resolveReq(msg);
           return;
         }
       }
     };
     const timer = setTimeout(() => {
-      child.stdout.off('data', onData);
+      cleanup();
       reject(new Error(`timeout waiting for ${method}`));
     }, 8000);
     child.stdout.on('data', onData);
+    child.once('exit', onExit);
+    child.once('error', onError);
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   });
 }
@@ -89,15 +105,26 @@ async function listToolsOverStdio(envOverrides) {
     const listed = await rpc(child, 2, 'tools/list', {});
     if (listed.error) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
     child.stdin.end();
-    const code = await Promise.race([
-      exitPromise,
-      new Promise((res) => setTimeout(() => res('timeout'), 5000)),
-    ]);
+    let exitTimer;
+    let code;
+    try {
+      code = await Promise.race([
+        exitPromise,
+        new Promise((res) => {
+          exitTimer = setTimeout(() => res('timeout'), 5000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(exitTimer);
+    }
     if (code !== 0) {
       child.kill('SIGTERM');
       throw new Error(`unexpected exit=${code}; stderr=${stderr}`);
     }
-    return listed.result?.tools || [];
+    return {
+      tools: listed.result?.tools || [],
+      instructions: String(init.result?.instructions || ''),
+    };
   } catch (err) {
     child.kill('SIGTERM');
     throw err;
@@ -170,30 +197,38 @@ try {
   else process.env.SPATIAL_ENABLE_RIGFX = prevFlag;
 }
 
-// 3. End-to-end unauth stdio MCP tools/list checks
-const unauthOff = await listToolsOverStdio({ SPATIAL_ENABLE_RIGFX: undefined });
-const unauthZero = await listToolsOverStdio({ SPATIAL_ENABLE_RIGFX: '0' });
-const unauthOn = await listToolsOverStdio({ SPATIAL_ENABLE_RIGFX: '1' });
-
-for (const [label, tools] of [['unauth unset', unauthOff], ['unauth =0', unauthZero]]) {
-  for (const name of MODULE_TOOLS) {
-    const modEnum = tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
-    check(`${label} stdio ${name} excludes rigfx`, JSON.stringify(modEnum) === JSON.stringify(BASE_MODULES), JSON.stringify(modEnum));
-  }
-}
-
-for (const name of MODULE_TOOLS) {
-  const mod = unauthOn.find((t) => t.name === name)?.inputSchema?.properties?.module;
-  check(`unauth =1 stdio ${name} includes rigfx`, JSON.stringify(mod?.enum) === JSON.stringify(RIGFX_MODULES), JSON.stringify(mod?.enum));
-}
-check(
-  'unauth =1 stdio estimate module description includes rigfx note',
-  String(unauthOn.find((t) => t.name === 'estimate')?.inputSchema?.properties?.module?.description || '').includes(RIGFX_DESC_NOTE),
-);
-
-// 4. End-to-end lazy-OAuth proxy pre-signin tools/list checks
 const work = mkdtempSync(join(tmpdir(), 'scmcp-rigfx-'));
 try {
+  // 3. End-to-end unauth stdio MCP tools/list checks (isolated config + non-interactive CI=1)
+  const unauthEnvBase = {
+    CI: '1',
+    XDG_CONFIG_HOME: work,
+    SPATIAL_COMPILER_MCP_URL: 'http://127.0.0.1:1',
+  };
+  const unauthOff = await listToolsOverStdio({ ...unauthEnvBase, SPATIAL_ENABLE_RIGFX: undefined });
+  const unauthZero = await listToolsOverStdio({ ...unauthEnvBase, SPATIAL_ENABLE_RIGFX: '0' });
+  const unauthOn = await listToolsOverStdio({ ...unauthEnvBase, SPATIAL_ENABLE_RIGFX: '1' });
+
+  for (const [label, res] of [['unauth unset', unauthOff], ['unauth =0', unauthZero]]) {
+    check(`${label} stdio exercises unauth.js`, res.instructions === INSTRUCTIONS);
+    check(`${label} stdio has no rigfx mentions anywhere`, !JSON.stringify(res.tools).includes('rigfx'));
+    for (const name of MODULE_TOOLS) {
+      const modEnum = res.tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
+      check(`${label} stdio ${name} excludes rigfx`, JSON.stringify(modEnum) === JSON.stringify(BASE_MODULES), JSON.stringify(modEnum));
+    }
+  }
+
+  check('unauth =1 stdio exercises unauth.js', unauthOn.instructions === INSTRUCTIONS);
+  for (const name of MODULE_TOOLS) {
+    const mod = unauthOn.tools.find((t) => t.name === name)?.inputSchema?.properties?.module;
+    check(`unauth =1 stdio ${name} includes rigfx`, JSON.stringify(mod?.enum) === JSON.stringify(RIGFX_MODULES), JSON.stringify(mod?.enum));
+  }
+  for (const name of DESCRIBED_MODULE_TOOLS) {
+    const desc = String(unauthOn.tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.description || '');
+    check(`unauth =1 stdio ${name} module description includes rigfx note`, desc.includes(RIGFX_DESC_NOTE), desc);
+  }
+
+  // 4. End-to-end lazy-OAuth proxy pre-signin tools/list checks
   const browser = join(work, 'noop-browser.mjs');
   writeFileSync(browser, '#!/usr/bin/env node\n');
   chmodSync(browser, 0o755);
@@ -207,12 +242,25 @@ try {
   const lazyOff = await listToolsOverStdio({ ...lazyEnvBase, SPATIAL_ENABLE_RIGFX: undefined });
   const lazyOn = await listToolsOverStdio({ ...lazyEnvBase, SPATIAL_ENABLE_RIGFX: '1' });
 
+  check('lazy-oauth unset exercises proxy.js', lazyOff.instructions === LAZY_OAUTH_INSTRUCTIONS);
+  check('lazy-oauth =1 exercises proxy.js', lazyOn.instructions === LAZY_OAUTH_INSTRUCTIONS);
+  check('lazy-oauth unset has no rigfx mentions anywhere', !JSON.stringify(lazyOff.tools).includes('rigfx'));
+
   for (const name of MODULE_TOOLS) {
-    const offEnum = lazyOff.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
-    const onEnum = lazyOn.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
+    const offEnum = lazyOff.tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
+    const onEnum = lazyOn.tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.enum;
     check(`lazy-oauth unset ${name} excludes rigfx`, JSON.stringify(offEnum) === JSON.stringify(BASE_MODULES), JSON.stringify(offEnum));
     check(`lazy-oauth =1 ${name} includes rigfx`, JSON.stringify(onEnum) === JSON.stringify(RIGFX_MODULES), JSON.stringify(onEnum));
   }
+  for (const name of DESCRIBED_MODULE_TOOLS) {
+    const desc = String(lazyOn.tools.find((t) => t.name === name)?.inputSchema?.properties?.module?.description || '');
+    check(`lazy-oauth =1 ${name} module description includes rigfx note`, desc.includes(RIGFX_DESC_NOTE), desc);
+  }
+  check(
+    'lazy-oauth =1 still augments local_path and save_dir',
+    Boolean(lazyOn.tools.find((t) => t.name === 'add_input')?.inputSchema?.properties?.local_path) &&
+      Boolean(lazyOn.tools.find((t) => t.name === 'get_job')?.inputSchema?.properties?.save_dir),
+  );
 
   // 5. MIME type resolution and local upload preparation for rigfx input slots
   const mimeCases = [
