@@ -1,7 +1,7 @@
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { LAZY_OAUTH_INSTRUCTIONS, PROMPTS, buildTools } from './catalog.js';
+import { LAZY_OAUTH_INSTRUCTIONS, PROMPTS, TOOLS } from './catalog.js';
 import { KEY_URL, USER_AGENT, VERSION, log } from './config.js';
 import {
   augmentTools,
@@ -246,7 +246,7 @@ export async function runProxy({ url, auth, signInFirst = false }) {
         await local.send({
           jsonrpc: '2.0',
           id: message.id,
-          result: { tools: augmentTools(buildTools()) },
+          result: { tools: augmentTools(TOOLS) },
         });
         return;
       }

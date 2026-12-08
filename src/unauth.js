@@ -1,7 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListPromptsRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { INSTRUCTIONS, PROMPTS, buildTools } from './catalog.js';
+import { INSTRUCTIONS, PROMPTS, TOOLS } from './catalog.js';
 import { VERSION, log } from './config.js';
 
 const CONSOLE = 'https://console.appliedmanifold.com';
@@ -12,7 +12,7 @@ export async function runUnauthCatalog() {
     capabilities: { tools: {}, prompts: { listChanged: false } },
     instructions: INSTRUCTIONS,
   });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: buildTools() }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
   server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: PROMPTS }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => ({
     isError: true,

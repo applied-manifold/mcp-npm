@@ -50,7 +50,6 @@ function rpc(child, id, method, params) {
 const env = { ...process.env };
 delete env.SPATIAL_API_KEY;
 delete env.SPATIAL_COMPILER_API_KEY;
-delete env.SPATIAL_ENABLE_RIGFX;
 delete env.DISPLAY;
 delete env.WAYLAND_DISPLAY;
 delete env.BROWSER;
@@ -85,10 +84,6 @@ try {
   check('tools/list returns starter, bake and the six core tools', JSON.stringify(names) === JSON.stringify(EXPECTED), names.join(','));
   for (const t of tools) {
     check(`${t.name} has title and annotations.title`, t.title && t.annotations?.title === t.title, t.title || 'missing');
-    const modEnum = t.inputSchema?.properties?.module?.enum;
-    if (Array.isArray(modEnum)) {
-      check(`${t.name} hides rigfx by default`, !modEnum.includes('rigfx'), modEnum.join(','));
-    }
     const desc = String(t.description || '').toLowerCase();
     for (const banned of ['show the user', 'ask before', 'never accept', 'recover it with']) {
       check(`${t.name} description has no "${banned}"`, !desc.includes(banned));
