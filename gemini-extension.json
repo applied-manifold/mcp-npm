@@ -1,6 +1,6 @@
 {
   "name": "spatial-compiler",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Your agent gets fully simulated, engine-ready 3D in seconds, from one call. Compiles a .spc.toml spec into assets for Godot, three.js, Unity, and Unreal.",
   "mcpServers": {
     "spatial-compiler": {
