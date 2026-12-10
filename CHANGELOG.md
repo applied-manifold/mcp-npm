@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.15
+
+The local MCP catalog, README and bundled skill now lead with analyze for a first run, and the starter tool is described as a fallback.
+
+### Changes
+
+- starter is described as a fallback for a ready spec of one module. For a first run the instructions say to call analyze first.
+- The README lists every tool the server offers, including analyze and share_job, with the starting credit and draft prices.
+- The bundled spatial-compiler skill follows the same analyze-first order.
+- The connector passes a rigfx module and its inputs through to the hosted service when the service lists it.
+
+### Upgrade notes
+
+- Install 0.1.15. Existing setups keep working. No new environment variables.
+
 ## 0.1.14
 
 The local MCP catalog now lists the analyze tool and an analyze prompt. After sign-in, when there are no jobs yet, the first-run instructions say to call analyze first.
